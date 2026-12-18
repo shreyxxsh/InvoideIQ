@@ -1,0 +1,176 @@
+{
+  "source_file": "X51005301659.jpg",
+  "sha256": "c07bb1228ae7cc72d6510ae76dd1b6f542321d65ba38f99ad151ef64a68cafea",
+  "extractor_version": "0.1-rule-based",
+  "fields": {
+    "invoice_number": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "invoice_date": {
+      "value": "2017-12-22",
+      "raw": "22/12/2017",
+      "confidence": 0.95,
+      "method": "label",
+      "page": 1,
+      "bbox": [
+        58.0,
+        498.0,
+        478.0,
+        536.0
+      ]
+    },
+    "supplier_name": {
+      "value": "HOME MASTER HARDWARE &",
+      "raw": "HOME MASTER HARDWARE &",
+      "confidence": 0.599,
+      "method": "heuristic",
+      "page": 1,
+      "bbox": [
+        144.0,
+        46.0,
+        592.0,
+        91.0
+      ]
+    },
+    "supplier_gstin": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "customer_name": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "customer_gstin": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "subtotal": {
+      "value": 15.9,
+      "raw": "Subtotal : | 15.90",
+      "confidence": 0.905,
+      "method": "label",
+      "page": 1,
+      "bbox": [
+        191.0,
+        733.0,
+        548.0,
+        771.0
+      ]
+    },
+    "discount_total": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "cgst": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "sgst": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "igst": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "tax_amount": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "grand_total": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "round_off": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "total_amount": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    }
+  },
+  "items": [],
+  "issues": [
+    {
+      "severity": "error",
+      "field": "invoice_number",
+      "message": "Not found."
+    },
+    {
+      "severity": "error",
+      "field": "total_amount",
+      "message": "Not found."
+    },
+    {
+      "severity": "warning",
+      "field": "customer_name",
+      "message": "Not found."
+    },
+    {
+      "severity": "warning",
+      "field": "supplier_name",
+      "message": "Low confidence (0.60); please verify."
+    },
+    {
+      "severity": "info",
+      "field": "supplier_gstin",
+      "message": "No supplier GSTIN found."
+    },
+    {
+      "severity": "error",
+      "field": "items",
+      "message": "No line items found."
+    }
+  ],
+  "needs_review": true
+}

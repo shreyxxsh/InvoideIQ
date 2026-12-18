@@ -1,0 +1,226 @@
+{
+  "source_file": "X51005568881.jpg",
+  "sha256": "d7bfcb8d418724f9680b528186d249c98860fa60a1d452e2b7956b6c4685768d",
+  "extractor_version": "0.1-rule-based",
+  "fields": {
+    "invoice_number": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "invoice_date": {
+      "value": "2017-09-21",
+      "raw": "21/09/2017",
+      "confidence": 0.498,
+      "method": "regex_unlabeled",
+      "page": 1,
+      "bbox": [
+        420.0,
+        643.0,
+        792.0,
+        682.0
+      ]
+    },
+    "supplier_name": {
+      "value": "HON HWA HARDWARE TRADING",
+      "raw": "HON HWA HARDWARE TRADING",
+      "confidence": 0.849,
+      "method": "heuristic",
+      "page": 1,
+      "bbox": [
+        46.0,
+        271.0,
+        776.0,
+        319.0
+      ]
+    },
+    "supplier_gstin": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "customer_name": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "customer_gstin": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "subtotal": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "discount_total": {
+      "value": 0.0,
+      "raw": "Discount: | 0.00",
+      "confidence": 1.0,
+      "method": "label",
+      "page": 1,
+      "bbox": [
+        49.0,
+        1030.0,
+        752.0,
+        1072.0
+      ]
+    },
+    "cgst": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "sgst": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "igst": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "tax_amount": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "grand_total": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "round_off": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "total_amount": {
+      "value": 9.81,
+      "raw": "Total | 9.81",
+      "confidence": 0.991,
+      "method": "label",
+      "page": 1,
+      "bbox": [
+        51.0,
+        1447.0,
+        416.0,
+        1489.0
+      ]
+    }
+  },
+  "items": [
+    {
+      "row": 1,
+      "page": 1,
+      "description": "0.9 3/4\" ALUMINIUM ROD",
+      "hsn_code": null,
+      "quantity": null,
+      "uom": null,
+      "mrp": null,
+      "unit_price": 6.0,
+      "discount": null,
+      "taxable_value": null,
+      "tax_rate": null,
+      "cgst": null,
+      "sgst": null,
+      "igst": null,
+      "total": null,
+      "confidence": 0.973,
+      "derived": [],
+      "notes": [
+        "total_unparsed:5.40 SR"
+      ]
+    },
+    {
+      "row": 2,
+      "page": 1,
+      "description": "5 PVC WALLPLUG (50PCS)",
+      "hsn_code": null,
+      "quantity": null,
+      "uom": null,
+      "mrp": null,
+      "unit_price": 1.0,
+      "discount": null,
+      "taxable_value": null,
+      "tax_rate": null,
+      "cgst": null,
+      "sgst": null,
+      "igst": null,
+      "total": null,
+      "confidence": 0.999,
+      "derived": [],
+      "notes": [
+        "total_unparsed:5.00 SR"
+      ]
+    }
+  ],
+  "issues": [
+    {
+      "severity": "error",
+      "field": "invoice_number",
+      "message": "Not found."
+    },
+    {
+      "severity": "warning",
+      "field": "customer_name",
+      "message": "Not found."
+    },
+    {
+      "severity": "warning",
+      "field": "invoice_date",
+      "message": "Low confidence (0.50); please verify."
+    },
+    {
+      "severity": "info",
+      "field": "supplier_gstin",
+      "message": "No supplier GSTIN found."
+    },
+    {
+      "severity": "warning",
+      "field": "items[1]",
+      "message": "Could not read cell (total_unparsed:5.40 SR)."
+    },
+    {
+      "severity": "warning",
+      "field": "items[2]",
+      "message": "Could not read cell (total_unparsed:5.00 SR)."
+    }
+  ],
+  "needs_review": true
+}

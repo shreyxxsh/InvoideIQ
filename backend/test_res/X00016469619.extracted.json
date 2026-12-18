@@ -1,0 +1,393 @@
+{
+  "source_file": "X00016469619.jpg",
+  "sha256": "4e7bb7f427732e769eafc6f6eed5a92eedccf96bc0c711f46466462b98916c73",
+  "extractor_version": "0.1-rule-based",
+  "fields": {
+    "invoice_number": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "invoice_date": {
+      "value": "2018-10-19",
+      "raw": "19/10/2018",
+      "confidence": 0.491,
+      "method": "regex_unlabeled",
+      "page": 1,
+      "bbox": [
+        37.0,
+        543.0,
+        377.0,
+        581.0
+      ]
+    },
+    "supplier_name": {
+      "value": "tan woon yann",
+      "raw": "tan woon yann",
+      "confidence": 0.6,
+      "method": "heuristic",
+      "page": 1,
+      "bbox": [
+        108.0,
+        70.0,
+        487.0,
+        126.0
+      ]
+    },
+    "supplier_gstin": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "customer_name": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "customer_gstin": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "subtotal": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "discount_total": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "cgst": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "sgst": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "igst": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "tax_amount": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "grand_total": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "round_off": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    },
+    "total_amount": {
+      "value": null,
+      "raw": null,
+      "confidence": 0.0,
+      "method": "",
+      "page": null,
+      "bbox": null
+    }
+  },
+  "items": [
+    {
+      "row": 1,
+      "page": 1,
+      "description": "88888 GF-TABLE LAMP/STITCH",
+      "hsn_code": null,
+      "quantity": 1.0,
+      "uom": null,
+      "mrp": null,
+      "unit_price": 10.0,
+      "discount": null,
+      "taxable_value": null,
+      "tax_rate": null,
+      "cgst": null,
+      "sgst": null,
+      "igst": null,
+      "total": 10.0,
+      "confidence": 0.968,
+      "derived": [],
+      "notes": []
+    },
+    {
+      "row": 2,
+      "page": 1,
+      "description": "62483",
+      "hsn_code": null,
+      "quantity": 1.0,
+      "uom": null,
+      "mrp": null,
+      "unit_price": 55.9,
+      "discount": null,
+      "taxable_value": null,
+      "tax_rate": null,
+      "cgst": null,
+      "sgst": null,
+      "igst": null,
+      "total": 55.9,
+      "confidence": 0.999,
+      "derived": [],
+      "notes": []
+    },
+    {
+      "row": 3,
+      "page": 1,
+      "description": "@DISC",
+      "hsn_code": null,
+      "quantity": null,
+      "uom": null,
+      "mrp": null,
+      "unit_price": null,
+      "discount": null,
+      "taxable_value": null,
+      "tax_rate": null,
+      "cgst": null,
+      "sgst": null,
+      "igst": null,
+      "total": -5.59,
+      "confidence": 0.996,
+      "derived": [],
+      "notes": [
+        "unit_price_unparsed:10.00%"
+      ]
+    },
+    {
+      "row": 4,
+      "page": 1,
+      "description": "#Total Qty",
+      "hsn_code": null,
+      "quantity": 2.0,
+      "uom": null,
+      "mrp": null,
+      "unit_price": null,
+      "discount": null,
+      "taxable_value": null,
+      "tax_rate": null,
+      "cgst": null,
+      "sgst": null,
+      "igst": null,
+      "total": null,
+      "confidence": 0.995,
+      "derived": [],
+      "notes": []
+    },
+    {
+      "row": 5,
+      "page": 1,
+      "description": "TOTAL AMT.",
+      "hsn_code": null,
+      "quantity": null,
+      "uom": null,
+      "mrp": null,
+      "unit_price": null,
+      "discount": null,
+      "taxable_value": null,
+      "tax_rate": null,
+      "cgst": null,
+      "sgst": null,
+      "igst": null,
+      "total": 60.31,
+      "confidence": 0.999,
+      "derived": [],
+      "notes": [
+        "unit_price_unparsed:RM"
+      ]
+    },
+    {
+      "row": 6,
+      "page": 1,
+      "description": "ROUNDING ADJ.",
+      "hsn_code": null,
+      "quantity": null,
+      "uom": null,
+      "mrp": null,
+      "unit_price": null,
+      "discount": null,
+      "taxable_value": null,
+      "tax_rate": null,
+      "cgst": null,
+      "sgst": null,
+      "igst": null,
+      "total": -0.01,
+      "confidence": 0.997,
+      "derived": [],
+      "notes": []
+    },
+    {
+      "row": 7,
+      "page": 1,
+      "description": null,
+      "hsn_code": null,
+      "quantity": null,
+      "uom": null,
+      "mrp": null,
+      "unit_price": null,
+      "discount": null,
+      "taxable_value": null,
+      "tax_rate": null,
+      "cgst": null,
+      "sgst": null,
+      "igst": null,
+      "total": 60.3,
+      "confidence": 0.933,
+      "derived": [],
+      "notes": [
+        "unit_price_unparsed:RH",
+        "description_missing"
+      ]
+    },
+    {
+      "row": 8,
+      "page": 1,
+      "description": "CASH.",
+      "hsn_code": null,
+      "quantity": null,
+      "uom": null,
+      "mrp": null,
+      "unit_price": null,
+      "discount": null,
+      "taxable_value": null,
+      "tax_rate": null,
+      "cgst": null,
+      "sgst": null,
+      "igst": null,
+      "total": 70.3,
+      "confidence": 0.899,
+      "derived": [],
+      "notes": [
+        "unit_price_unparsed:RM"
+      ]
+    },
+    {
+      "row": 9,
+      "page": 1,
+      "description": "CHANGE.",
+      "hsn_code": null,
+      "quantity": null,
+      "uom": null,
+      "mrp": null,
+      "unit_price": null,
+      "discount": null,
+      "taxable_value": null,
+      "tax_rate": null,
+      "cgst": null,
+      "sgst": null,
+      "igst": null,
+      "total": 10.0,
+      "confidence": 0.925,
+      "derived": [],
+      "notes": [
+        "unit_price_unparsed:RM"
+      ]
+    }
+  ],
+  "issues": [
+    {
+      "severity": "error",
+      "field": "invoice_number",
+      "message": "Not found."
+    },
+    {
+      "severity": "error",
+      "field": "total_amount",
+      "message": "Not found."
+    },
+    {
+      "severity": "warning",
+      "field": "customer_name",
+      "message": "Not found."
+    },
+    {
+      "severity": "warning",
+      "field": "invoice_date",
+      "message": "Low confidence (0.49); please verify."
+    },
+    {
+      "severity": "warning",
+      "field": "supplier_name",
+      "message": "Low confidence (0.60); please verify."
+    },
+    {
+      "severity": "info",
+      "field": "supplier_gstin",
+      "message": "No supplier GSTIN found."
+    },
+    {
+      "severity": "warning",
+      "field": "items[3]",
+      "message": "Could not read cell (unit_price_unparsed:10.00%)."
+    },
+    {
+      "severity": "warning",
+      "field": "items[5]",
+      "message": "Could not read cell (unit_price_unparsed:RM)."
+    },
+    {
+      "severity": "warning",
+      "field": "items[7]",
+      "message": "Could not read cell (unit_price_unparsed:RH)."
+    },
+    {
+      "severity": "warning",
+      "field": "items[7]",
+      "message": "Could not read cell (description_missing)."
+    },
+    {
+      "severity": "warning",
+      "field": "items[8]",
+      "message": "Could not read cell (unit_price_unparsed:RM)."
+    },
+    {
+      "severity": "warning",
+      "field": "items[9]",
+      "message": "Could not read cell (unit_price_unparsed:RM)."
+    }
+  ],
+  "needs_review": true
+}

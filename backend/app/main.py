@@ -1,0 +1,55 @@
+"""InvoiceIQ API.  Run from backend/:   python -m uvicorn app.main:app
+Interactive docs: http://127.0.0.1:8000/docs"""
+from __future__ import annotations
+
+import os
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy import update
+
+from app.api import export_routes, invoice_routes
+from app.core.config import BASE_DIR, settings
+from app.database.connection import SessionLocal, init_db
+from app.models import Invoice
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    settings.upload_dir.mkdir(parents=True, exist_ok=True)
+    init_db()
+    with SessionLocal() as db:   # anything left 'processing' was interrupted by a restart
+        db.execute(update(Invoice).where(Invoice.processing_status == "processing").values(
+            processing_status="failed", error_message="Interrupted by a server restart. Use reprocess."))
+        db.commit()
+    yield
+
+
+app = FastAPI(title="InvoiceIQ API", version="0.2.0", lifespan=lifespan)
+app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["*"], allow_headers=["*"])
+app.include_router(invoice_routes.router, prefix="/api")
+app.include_router(export_routes.router, prefix="/api")
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(_: Request, exc: RequestValidationError):
+    """422 with where/why only. The default also echoes the bad input, which can't be
+    serialised for values like NaN (that turned a bad request into a 500)."""
+    return JSONResponse(status_code=422, content={"detail": [
+        {"loc": list(e["loc"]), "msg": e["msg"], "type": e["type"]} for e in exc.errors()]})
+
+
+@app.get("/api/health", tags=["system"])
+def health():
+    return {"status": "ok", "database": settings.database_url.split(":", 1)[0], "ocr_engine": settings.ocr_engine}
+
+
+# If the React app has been built (frontend/dist), serve it at / so API and UI share one port.
+_dist = Path(os.getenv("FRONTEND_DIST", BASE_DIR.parent / "frontend" / "dist"))
+if _dist.is_dir():
+    app.mount("/", StaticFiles(directory=_dist, html=True), name="frontend")

@@ -1,0 +1,38 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+.env.example
+.pytest_cache/
+backend/output/
+backend/uploads/*
+!backend/uploads/.gitkeep
+node_modules/
+
+backend/invoiceiq.db*
+backend/.env
+real_invoices/
+output*/
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+env/
+
+# Environment variables
+.env
+.env.*
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Generated files
+*.log
