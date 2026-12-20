@@ -5,7 +5,8 @@ import re
 from datetime import date
 from typing import Optional
 
-_CURRENCY = re.compile(r"(?<![A-Za-z])(?:rs\.?|inr)(?![A-Za-z])|₹", re.I)
+_CURRENCY = re.compile(r"(?<![A-Za-z])(?:rs\.?|inr|rm|myr|usd)(?![A-Za-z])|[₹$]", re.I)
+_DROPPED_DECIMAL = re.compile(r"-?\d{1,6}\s\d{2}")      # '66 15': OCR lost the decimal point
 _AMOUNT_OK = re.compile(r"\d{1,3}(?:,\d{2,3})+(?:\.\d+)?|\d+(?:\.\d+)?")
 
 
@@ -17,11 +18,24 @@ def fix_digits(s: str) -> str:
     return s
 
 
-def parse_amount(s: Optional[str]) -> Optional[float]:
-    """'₹ 1,234.50' -> 1234.5 ; '(12.00)' / '-12.00' -> negative ; else None."""
+def has_dropped_decimal(s: Optional[str]) -> bool:
+    """True for '66 15' - a space where the decimal point should be (common OCR slip on thermal receipts)."""
+    return bool(s) and bool(_DROPPED_DECIMAL.fullmatch(_CURRENCY.sub("", s).strip()))
+
+
+def parse_amount(s: Optional[str], tax_code: bool = False) -> Optional[float]:
+    """'₹ 1,234.50' -> 1234.5 ; '(12.00)' / '-12.00' -> negative ; else None.
+
+    '66 15' is read as 66.15. With tax_code=True a trailing GST code is ignored
+    ('5.40 SR', '17.20Z') - only used for line-item cells, where such codes are printed."""
     if s is None:
         return None
-    t = _CURRENCY.sub("", s).replace(" ", "").replace("/-", "")
+    t = _CURRENCY.sub("", s).strip()
+    if tax_code:
+        t = re.sub(r"\s*[A-Za-z]{1,2}$", "", t)
+    if _DROPPED_DECIMAL.fullmatch(t):
+        t = t.replace(" ", ".")
+    t = t.replace(" ", "").replace("/-", "")
     t = fix_digits(t)
     neg = t.startswith("-") or (t.startswith("(") and t.endswith(")"))
     t = t.strip("()-")
@@ -41,31 +55,53 @@ _MONTHS = {m: i for i, m in enumerate(
     "jan feb mar apr may jun jul aug sep oct nov dec".split(), 1)}
 
 
-def _mk(y: int, m: int, d: int) -> Optional[date]:
+def _year_from_run(run: str) -> Optional[int]:
+    """Year from the digits after 'dd/mm/'. OCR often glues the time on: '20188:13' -> 2018, '1819:14' -> 18 (+ '19:14')."""
+    if len(run) >= 4 and 1990 <= int(run[:4]) <= 2100:
+        return int(run[:4])
+    if len(run) >= 2 and len(run) != 3:
+        return 2000 + int(run[:2])
+    return None
+
+
+def _mk(y: Optional[int], m: int, d: int) -> Optional[date]:
+    if y is None:
+        return None
     if y < 100:
         y += 2000
+    if not 1990 <= y <= date.today().year + 1:        # '1709-05-20', '2032-03-12' are OCR junk, not invoice dates
+        return None
     try:
         return date(y, m, d)
     except ValueError:
         return None
 
 
-def parse_date(text: str) -> tuple[Optional[date], Optional[str]]:
-    """Find the first valid date. Numeric dates are read DAY-first (Indian)."""
+_DATE_PATTERNS = [
+    (re.compile(r"(?<!\d)(\d{4})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{1,2})(?!\d)"), lambda g: _mk(int(g[0]), int(g[1]), int(g[2]))),
+    (re.compile(r"(?<!\d)(\d{1,2})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{2,6})"), lambda g: _mk(_year_from_run(g[2]), int(g[1]), int(g[0]))),
+    (re.compile(r"(?<!\d)(\d{1,2})(?:st|nd|rd|th)?[\s\-/.,]*([A-Za-z]{3,9})[\s\-/.,]*(\d{2,6})"),
+     lambda g: _mk(_year_from_run(g[2]), _MONTHS.get(g[1][:3].lower(), 0), int(g[0]))),
+    (re.compile(r"\b([A-Za-z]{3,9})[\s\-/.]*(\d{1,2})(?:st|nd|rd|th)?,?\s*(\d{4})(?!\d)"),
+     lambda g: _mk(int(g[2]), _MONTHS.get(g[0][:3].lower(), 0), int(g[1]))),
+]
+_COMPACT_DATE = re.compile(r"(?<!\d)(\d{2})(\d{2})(20\d{2})(?!\d)")        # 27032018
+
+
+def parse_date(text: str, compact: bool = False) -> tuple[Optional[date], Optional[str]]:
+    """Find the first valid date. Numeric dates are read DAY-first (Indian/Malaysian).
+
+    Every start position is tried, so a real date that overlaps a bogus match
+    ('ORD#50 -REG #19- 18/01/2018') is still found. compact=True also accepts
+    ddmmyyyy with no separators ('27032018')."""
     t = text if re.search(r"[A-Za-z]{3,}", text) else fix_digits(text)
-    pats = [
-        (r"\b(\d{4})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{1,2})\b", lambda g: _mk(int(g[0]), int(g[1]), int(g[2]))),
-        (r"\b(\d{1,2})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{4}|\d{2})\b", lambda g: _mk(int(g[2]), int(g[1]), int(g[0]))),
-        (r"\b(\d{1,2})(?:st|nd|rd|th)?[\s\-/.,]*([A-Za-z]{3,9})[\s\-/.,]*(\d{4}|\d{2})\b",
-         lambda g: _mk(int(g[2]), _MONTHS.get(g[1][:3].lower(), 0), int(g[0]))),
-        (r"\b([A-Za-z]{3,9})[\s\-/.]*(\d{1,2})(?:st|nd|rd|th)?,?\s*(\d{4})\b",
-         lambda g: _mk(int(g[2]), _MONTHS.get(g[0][:3].lower(), 0), int(g[1]))),
-    ]
-    for rx, build in pats:
-        for m in re.finditer(rx, t):
+    for rx, build in _DATE_PATTERNS + ([(_COMPACT_DATE, lambda g: _mk(int(g[2]), int(g[1]), int(g[0])))] if compact else []):
+        pos = 0
+        while (m := rx.search(t, pos)):
             d = build(m.groups())
             if d:
                 return d, m.group(0)
+            pos = m.start() + 1
     return None, None
 
 

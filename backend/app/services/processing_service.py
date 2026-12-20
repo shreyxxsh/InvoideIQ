@@ -56,7 +56,8 @@ def process_invoice(invoice_id: uuid.UUID) -> None:
         if inv is None:
             return
         with _lock:
-            doc = process_document(inv.file_path, _get_engine, dpi=settings.ocr_dpi)
+            doc = process_document(inv.file_path, _get_engine, dpi=settings.ocr_dpi,
+                                   enhance=settings.ocr_enhance)
         apply_extraction(db, inv, doc, extract_invoice(doc))
         db.commit()
     except InvoiceProcessingError as exc:       # expected: bad file, OCR engine missing, ...

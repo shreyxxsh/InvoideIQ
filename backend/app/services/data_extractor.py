@@ -15,7 +15,8 @@ from typing import Optional
 from .invoice_types import FIELD_NAMES, ExtractedInvoice, Field, LineItem
 from .layout import group_rows
 from .ocr_types import DocumentResult, PageResult, TextLine
-from .text_utils import GSTIN_RX, parse_amount, parse_date, parse_percent, restore_spaces
+from .receipt_items import extract_receipt_items
+from .text_utils import GSTIN_RX, has_dropped_decimal, parse_amount, parse_date, parse_percent, restore_spaces
 
 EXTRACTOR_VERSION = "0.1-rule-based"
 
@@ -64,8 +65,15 @@ def _make_field(value, src: list[Optional[TextLine]], page: int, method: str,
 # --------------------------------------------------------------------------
 # invoice number / date
 # --------------------------------------------------------------------------
-INV_NO_LABEL = re.compile(
-    r"(?:tax\s*)?(?:invoice|inv|bill)\s*(?:no|number|num|#)\b\.?\s*[:\-#.]*\s*(.*)$", re.I)
+_INV_WORD = r"(?:tax\s*)?(?:[il1]nv[o0][il1]?ce|inv)"                 # also OCR slips: 'Involce', 'Invoce'
+_BILL_WORD = r"(?:bill|receipt|rcpt|doc(?:ument)?|cb|slip|ref(?:erence)?|trans(?:action)?|txn)"
+_NO = r"(?:no|number|num|#)(?![A-Za-z])"                                 # '#' may be followed by space/colon/digit
+INV_NO_PATTERNS = [
+    re.compile(rf"(?<![A-Za-z]){_INV_WORD}\s*{_NO}\.?\s*[:#.\-]*\s*(.*)$", re.I),   # Invoice No: X | INV# X | Invoice #: X
+    re.compile(rf"(?<![A-Za-z]){_INV_WORD}\s*[:#]\s*(.*)$", re.I),                   # Tax Invoice: X
+    re.compile(rf"(?<![A-Za-z]){_BILL_WORD}\s*{_NO}\.?\s*[:#.\-]*\s*(.*)$", re.I),  # Bill No X | CB#:87870 | Receipt #12
+]
+_BARE_NO = re.compile(r"^no\s*[:.]\s*(.+)$", re.I)                                    # 'No:CS-20243' (weakest signal)
 _TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9\-/._]*")
 
 
@@ -76,24 +84,32 @@ def _clean_token(s: Optional[str]) -> Optional[str]:
     if not m:
         return None
     t = m.group(0).rstrip(".-/_")
-    return t if re.search(r"\d", t) else None
+    if not re.search(r"\d", t) or (re.fullmatch(r"[\d/.\-]+", t) and parse_date(t, compact=True)[0]):
+        return None                       # no digit, or it is really a date
+    return t
 
 
 def _find_invoice_number(pages: list[PageResult]) -> Field:
-    for pg in pages:
+    for pat in INV_NO_PATTERNS:
+        for pg in pages:
+            for ln in pg.lines:
+                m = pat.search(ln.text)
+                if not m:
+                    continue
+                src, tok = [ln], _clean_token(m.group(1))
+                if not tok:
+                    for nb in (right_neighbor(ln, pg.lines), below_neighbor(ln, pg.lines)):
+                        if nb and _clean_token(nb.text):
+                            tok, src = _clean_token(nb.text), [ln, nb]
+                            break
+                if tok:
+                    return _make_field(tok, src, pg.page, "label", raw=ln.text)
+    for pg in pages[:1]:                  # 'No:CS-20243' in the top half of the page
         for ln in pg.lines:
-            m = INV_NO_LABEL.search(ln.text)
-            if not m:
-                continue
-            src, tok = [ln], _clean_token(m.group(1))
-            if not tok:
-                nb = right_neighbor(ln, pg.lines)
-                tok, src = (_clean_token(nb.text), [ln, nb]) if nb else (None, src)
-            if not tok:
-                nb = below_neighbor(ln, pg.lines)
-                tok, src = (_clean_token(nb.text), [ln, nb]) if nb else (None, src)
-            if tok:
-                return _make_field(tok, src, pg.page, "label", raw=ln.text)
+            m = _BARE_NO.match(ln.text.strip())
+            tok = _clean_token(m.group(1)) if m else None
+            if tok and len(tok) >= 4 and ln.bbox[1] < 0.5 * pg.height:
+                return _make_field(tok, [ln], pg.page, "label_weak", raw=ln.text, penalty=0.7)
     return Field()
 
 
@@ -112,7 +128,7 @@ def _find_invoice_date(pages: list[PageResult]) -> Field:
                 if rx is _ANY_DATE and (_BAD_DATE_PREFIX.search(ln.text[:m.start()])
                                         or m.group(1).lower().startswith("of")):
                     continue
-                d, raw = parse_date(m.group(1))
+                d, raw = parse_date(m.group(1), compact=True)
                 src = [ln]
                 if not d:
                     for nb in (right_neighbor(ln, pg.lines), below_neighbor(ln, pg.lines)):
@@ -122,19 +138,26 @@ def _find_invoice_date(pages: list[PageResult]) -> Field:
                             break
                 if d:
                     return _make_field(d.isoformat(), src, pg.page, "label", raw=raw)
-    # last resort: any date on page 1
+    # no 'Date' label (typical for receipts): take the first date on page 1, top to bottom
+    found = []
     for pg in pages[:1]:
-        for ln in pg.lines:
+        for ln in sorted(pg.lines, key=lambda l: (l.bbox[1], l.bbox[0])):
             d, raw = parse_date(ln.text)
+            if not d and re.fullmatch(r"\d{8}", ln.text.strip()):
+                d, raw = parse_date(ln.text, compact=True)
             if d:
-                return _make_field(d.isoformat(), [ln], pg.page, "regex_unlabeled", raw=raw, penalty=0.5)
+                found.append((d, raw, ln, pg))
+    if found:
+        d, raw, ln, pg = found[0]
+        only_one = len({f[0] for f in found}) == 1
+        return _make_field(d.isoformat(), [ln], pg.page, "regex_unlabeled", raw=raw, penalty=0.9 if only_one else 0.7)
     return Field()
 
 
 # --------------------------------------------------------------------------
 # parties: GSTIN, supplier, customer
 # --------------------------------------------------------------------------
-_BUYER_MARKERS = [r"bill(?:ed)?\s*to", r"buyer", r"customer", r"sold\s*to",
+_BUYER_MARKERS = [r"bill(?:ed)?\s*to", r"buyer", r"customer(?!\s*(?:service|care|support|hotline|feedback|copy|no\b|id\b|rep))", r"sold\s*to",
                   r"details\s*of\s*receiver", r"receiver", r"recipient",
                   r"consignee|ship(?:ped)?\s*to"]
 _ANY_MARKER = re.compile("^(?:" + "|".join(_BUYER_MARKERS) + ")", re.I)
@@ -175,10 +198,21 @@ _STOP_TITLE = re.compile(
     r"(?:original|duplicate|triplicate)?(?:forrecipient|forsupplier)?(?:tax|retail|gst|proforma|sales)?"
     r"(?:invoice|billofsupply|cashmemo|creditnote|debitnote)(?:original|duplicate|triplicate)?")
 _COMPANY = re.compile(
-    r"pvt|private|ltd|limited|llp|inc\b|corp|company|traders|trading|enterprise|industries|"
-    r"distributor|agenc|stores?\b|mart|solutions|services|systems|technolog|exports?|imports?|"
-    r"associates|brothers|bros|electronics|foods|pharma|logistics", re.I)
-_NOT_NAME = re.compile(r"@|www|http|gstin|phone|tel\b|mobile|e-?mail|pan\b|invoice|date|state|address|:", re.I)
+    r"pvt|private|ltd|limited|llp|inc\b|corp|company|traders|trading|enterprise|industries|distributor|agenc|"
+    r"stores?\b|mart|solutions|services|systems|technolog|exports?|imports?|associates|brothers|bros|electronics|"
+    r"foods|pharma|logistics|sdn|bhd|berhad|restaurant|hardware|stationery|grocer|supermarket|bakery|pharmacy|"
+    r"clinic|garage|workshop|bookstore|hotel|cafe|kedai|syarikat|medical|opticals?|jewel|textile|fashion", re.I)
+_NOT_NAME = re.compile(r"@|www|http|gstin|phone|tel\b|fax|mobile|e-?mail|pan\b|invoice|date|state|address|:|"
+                       r"licensee|franchis|formerly|f/k/a|trading\s*as|cashier|receipt\b|gst\s*(?:id|reg)|reg\.?\s*no|"
+                       r"\bqty\b|u\.?\s*price|unit\s*price|\bcopy\b|thank|welcome|please|\bdescription\b", re.I)
+_LEGAL = re.compile(r"sdn|bhd|berhad|s/b|pvt|private|ltd|limited|llp|\binc\b|corp|pte|enterprise|trading|\bco\.?(?:\s|\()|company", re.I)
+_TABLE_WORDS = {"qty", "item", "items", "desc", "description", "price", "amount", "amt", "total", "subtotal", "cash",
+                "tax", "gst", "bill", "date", "time", "code", "rm", "tel", "fax", "qtyitem", "unitprice"}
+_TAIL = re.compile(r"^(?:co\b\.?|\(m\)|sdn\b|s/b|bhd|berhad|ltd|pvt|llp|enterprise|trading|plt)", re.I)
+_ADDRESS = re.compile(r"\b(jalan|jln|lorong|taman|bandar|level|floor|road|rd|street|st|lane|plot|sector|nagar|near|opp|"
+                      r"block|unit|lot|seksyen|kawasan|industrial|estate|po\s*box)\b|\b\d{5,6}\b|^no\.?\s*\d|^\d+\s*[,/]", re.I)
+_ALIAS_PREV = re.compile(r"formerly|f/k/a|also\s*known|trading\s*as|t/a|licensee|franchis", re.I)
+_REG_PAREN = re.compile(r"\s*\([^)]*\d[^)]*\)\s*")                      # '(1171881-W)', '(65351-M)'
 
 
 def _supplier_labeled(pages: list[PageResult]) -> Field:
@@ -203,24 +237,52 @@ def _find_supplier_name(pages: list[PageResult]) -> Field:
     if not pages:
         return Field()
     pg = pages[0]
+    lines = sorted(pg.lines, key=lambda l: (l.bbox[1], l.bbox[0]))
+    clean = lambda l: _REG_PAREN.sub(" ", l.text).strip()                          # noqa: E731
 
-    def ok(l: TextLine) -> bool:
-        letters = re.sub(r"[^a-z]", "", l.text.lower())
-        digits = sum(c.isdigit() for c in l.text)
-        return (len(letters) >= 3 and digits <= 3 and not _NOT_NAME.search(l.text)
-                and not _STOP_TITLE.fullmatch(letters) and not _ANY_MARKER.match(l.text.strip()))
+    def ok(i: int) -> bool:
+        text = clean(lines[i])
+        letters = re.sub(r"[^a-z]", "", text.lower())
+        if (len(letters) < 3 or sum(c.isdigit() for c in text) > 3 or _NOT_NAME.search(text)
+                or letters in _TABLE_WORDS or _STOP_TITLE.fullmatch(letters) or _ANY_MARKER.match(text)):
+            return False
+        if i and _ALIAS_PREV.search(lines[i - 1].text):                            # 'formerly known as' / 'licensee of'
+            return False
+        return bool(_COMPANY.search(text)) or not _ADDRESS.search(text)
 
-    top = [l for l in pg.lines if l.bbox[1] < 0.35 * pg.height and ok(l)]
-    if top:
-        best = max(top, key=lambda l: _h(l) * (1.5 if _COMPANY.search(l.text) else 1.0))
-        return _make_field(best.text.strip(), [best], pg.page, "heuristic",
-                           raw=best.text, penalty=0.85 if _COMPANY.search(best.text) else 0.6)
-    foot = [l for l in pg.lines if l.bbox[1] > 0.75 * pg.height and ok(l) and _COMPANY.search(l.text)
-            and re.search(r"ltd|limited|pvt|llp|inc", l.text, re.I)]
+    cands = [i for i, l in enumerate(lines) if l.bbox[1] < 0.45 * pg.height and ok(i)]
+    legal = [i for i in cands if _LEGAL.search(clean(lines[i]))]
+    cands = legal or cands                                   # a registered-company name beats a big shop logo
+
+    def score(rank_i: tuple[int, int]) -> float:
+        rank, i = rank_i
+        text = clean(lines[i])
+        above_addr = i + 1 < len(lines) and bool(_ADDRESS.search(lines[i + 1].text))
+        return (_h(lines[i]) * (1.6 if _COMPANY.search(text) else 1.0) * (1.1 if text.isupper() else 1.0)
+                * (0.6 if text.islower() else 1.0) * (1.3 if above_addr else 1.0) * 0.97 ** rank)
+
+    if cands:
+        rank, i = max(enumerate(cands), key=lambda ri: score((ri[0], ri[1])))
+        best, name, src = lines[cands[rank]], clean(lines[cands[rank]]), [lines[cands[rank]]]
+        j = cands[rank] + 1
+        if re.search(r"(?:&|\band)$", name, re.I) and j < len(lines) and ok(j):    # name wrapped onto the next line
+            name, src = f"{name} {clean(lines[j])}", src + [lines[j]]
+        k = cands[rank]
+        for _ in range(2):                                   # 'CO. (M) SDN BHD' / 'SDN BHD' alone: the name is the line(s) above
+            if (_TAIL.match(name) and k > 0 and lines[k].bbox[1] - lines[k - 1].bbox[3] < 1.8 * _h(lines[k]) and ok(k - 1)
+                    and not _LEGAL.fullmatch(clean(lines[k - 1]))):
+                name, src, k = f"{clean(lines[k - 1])} {name}", [lines[k - 1]] + src, k - 1
+            else:
+                break
+        strong = bool(_COMPANY.search(name))
+        above_addr = cands[rank] + 1 < len(lines) and bool(_ADDRESS.search(lines[cands[rank] + 1].text))
+        return _make_field(name, src, pg.page, "heuristic", raw=best.text,
+                           penalty=0.85 if strong else 0.8 if above_addr else 0.6)
+    foot = [l for l in pg.lines if l.bbox[1] > 0.75 * pg.height and _COMPANY.search(l.text)
+            and re.search(r"ltd|limited|pvt|llp|inc|sdn|bhd", l.text, re.I) and not _NOT_NAME.search(l.text)]
     if foot:
         best = max(foot, key=_h)
-        return _make_field(best.text.strip(), [best], pg.page, "heuristic_footer",
-                           raw=best.text, penalty=0.4)
+        return _make_field(best.text.strip(), [best], pg.page, "heuristic_footer", raw=best.text, penalty=0.4)
     return Field()
 
 
@@ -263,25 +325,24 @@ def _find_customer_name(pages: list[PageResult]) -> Field:
 # --------------------------------------------------------------------------
 _PCT = r"(?:\s*@?\s*\d+(?:\.\d+)?\s*%)?"
 LABELS = {
-    "subtotal": [r"sub\s*-?\s*total", r"total\s*taxable(?:\s*(?:value|amount|amt))?",
-                 r"taxable(?:\s*(?:value|amount|amt))?", r"net\s*amount", r"total\s*before\s*tax"],
+    "subtotal": [r"total\s*(?:amt|amount)?\s*(?:excl\w*|ex)\s*(?:of\s*)?(?:gst|tax)",     # pre-tax value comes first
+                 r"sub\s*-?\s*total", r"total\s*taxable(?:\s*(?:value|amount|amt))?",
+                 r"taxable(?:\s*(?:value|amount|amt))?", r"(?:net|nett)\s*(?:amount|amt)", r"total\s*before\s*(?:gst|tax)"],
     "discount_total": [r"(?:total\s*)?discounts?(?:\s*amount)?"],
     "cgst": [r"(?:total\s*)?cgst(?:\s*amount)?" + _PCT],
     "sgst": [r"(?:total\s*)?(?:sgst|utgst)(?:\s*amount)?" + _PCT],
     "igst": [r"(?:total\s*)?igst(?:\s*amount)?" + _PCT],
-    "tax_amount": [r"total\s*(?:gst|tax)(?:\s*amount)?", r"(?:gst|tax)(?:\s*amount)?"],
-    "grand_total": [r"grand\s*total", r"total\s*invoice\s*(?:value|amount)", r"invoice\s*(?:total|value|amount)"],
-    "round_off": [r"round(?:ing)?\s*-?\s*off(?:\s*amount)?"],
-    "_payable": [r"rounded\s*total", r"(?:net\s*)?(?:amount\s*)?payable", r"total\s*amount\s*payable",
-                 r"amount\s*due", r"balance\s*due"],
-    "_total": [r"total\s*amount", r"total", r"net\s*total"],
+    "tax_amount": [r"total\s*(?:gst|tax)(?:\s*amount)?", r"(?:gst|tax)(?:\s*amount)?",
+                   r"total\s*includ\w*\s*\d+(?:\.\d+)?\s*%\s*(?:gst|tax)"],       # 'TOTAL INCLUDES 6% GST  1.51'
+    "round_off": [r"round(?:ing)?\s*-?\s*(?:off|adj\w*)?(?:\s*(?:amt|amount))?"],
 }
-_SPLIT = re.compile(r"^(.*?[A-Za-z%)])\s*[:\-]?\s*((?:₹|rs\.?|inr)?\s*-?\(?\d[\d,]*(?:\.\d+)?\)?)\s*$", re.I)
-_CUR = re.compile(r"\(?\s*(?:₹|(?<![a-z])rs\.?|(?<![a-z])inr)\s*\)?|\bin\s*(?:rs|inr)\b", re.I)
+_SPLIT = re.compile(r"^(.*?[A-Za-z%)])\s*[:\-]?\s*((?:₹|rs\.?|inr|rm|myr|\$)?\s*-?\(?\d[\d,]*(?:[.\s]\d{2}|\.\d+)?\)?)\s*$", re.I)
+_CUR = re.compile(r"\(?\s*(?:₹|(?<![a-z])rs\.?|(?<![a-z])inr|(?<![a-z])rm|(?<![a-z])myr)\s*\)?|\bin\s*(?:rs|inr)\b", re.I)
+_CURRENCY_TOKEN = re.compile(r"(?:rm|myr|rs\.?|inr|usd|s\$|\$|₹)", re.I)
 
 
 def _clean_label(s: str) -> str:
-    return re.sub(r"[\s:\-]+$", "", _CUR.sub("", s.lower())).strip()
+    return re.sub(r"[\s:\-]+$", "", _CUR.sub("", s.lower()).replace(".", "")).strip()
 
 
 def _label_value(ln: TextLine) -> tuple[str, Optional[str]]:
@@ -289,6 +350,31 @@ def _label_value(ln: TextLine) -> tuple[str, Optional[str]]:
     if m and re.search(r"[A-Za-z]{2}", m.group(1)):
         return m.group(1), m.group(2)
     return ln.text, None
+
+
+def right_value_cell(label: TextLine, lines: list[TextLine]) -> Optional[TextLine]:
+    """Nearest cell to the right on the same row, skipping bare currency cells ('RM', 'Rs')."""
+    cands = sorted((l for l in lines if l is not label and l.bbox[0] >= label.bbox[2] - 5 and _vov(label, l) >= 0.5),
+                   key=lambda l: l.bbox[0])
+    for l in cands:
+        t = l.text.strip()
+        if _CURRENCY_TOKEN.fullmatch(t):
+            continue
+        if parse_amount(t) is not None or len(re.findall(r"[A-Za-z]", t)) >= 4:
+            return l          # the amount - or a real text cell, which means this label has no value
+        # otherwise a stray 1-3 character OCR fragment ('AIN', '%'): look past it
+    return None
+
+
+def _amounts_right_of(cell: TextLine, lines: list[TextLine]) -> int:
+    return sum(1 for l in lines if l is not cell and l.bbox[0] >= cell.bbox[2] - 5 and _vov(cell, l) >= 0.5
+               and parse_amount(l.text) is not None and not _CURRENCY_TOKEN.fullmatch(l.text.strip()))
+
+
+def _amount_field(val: float, src: list[TextLine], page: int, text: str) -> Field:
+    # '66 15' -> 66.15: the OCR lost the decimal point, so the value is a guess; mark it for review
+    return _make_field(round(val, 2), src, page, "label", raw=" | ".join(x.text for x in src if x),
+                       penalty=0.75 if has_dropped_decimal(text) else 1.0)
 
 
 def _find_amount(pages: list[PageResult], patterns: list[str]) -> Field:
@@ -301,16 +387,114 @@ def _find_amount(pages: list[PageResult], patterns: list[str]) -> Field:
                 if not crx.fullmatch(_clean_label(label)):
                     continue
                 if inline is not None:
-                    val, src = parse_amount(inline), [ln]
+                    text, src = inline, [ln]
                 else:
-                    nb = right_neighbor(ln, pg.lines)
-                    val, src = (parse_amount(nb.text), [ln, nb]) if nb else (None, [ln])
+                    nb = right_value_cell(ln, pg.lines)
+                    text, src = (nb.text, [ln, nb]) if nb else (None, [ln])
+                val = parse_amount(text) if text is not None else None
                 if val is not None:
-                    hits.append((ln.bbox[1], val, src))
+                    hits.append((ln.bbox[1], val, src, text))
             if hits:
-                _, val, src = max(hits, key=lambda h: h[0])   # bottom-most
-                return _make_field(round(val, 2), src, pg.page, "label", raw=" | ".join(s.text for s in src if s))
+                _, val, src, text = max(hits, key=lambda h: h[0])   # bottom-most
+                return _amount_field(val, src, pg.page, text)
     return Field()
+
+
+# ---- the invoice total: scored candidates, not a fixed label list ------------------------------------------
+_TOTALISH = re.compile(r"tota[l1]|payable|amount\s*due|balance\s*due|net\s*(?:amt|amount)|nett", re.I)
+_NOT_TOTAL = re.compile(
+    r"sub\s*-?\s*total|(?:tax|gst)\s*total|total\s*(?:qty|quantity|items?|saving|savings|discount|disc|points?|pts|excl\w*|exclusive|before|"
+    r"tender|paid|payment|received|cash|change|tax\b|gst\s*(?:amt|amount)?$)|excl\w*|exclusive|before\s*(?:gst|tax)|"
+    r"tender|change|cash|paid|saving|\bqty\b|\bitems?\b|includ\w*\s*\d+\s*%|^balance$|column|"
+    r"(?:gst|tax)\b.*(?:payable|includ\w*)|includ\w*\s*(?:in\s*)?total", re.I)       # 'GST included in total' is tax
+
+
+def _score_total(lab: str) -> int:
+    return ((5 if re.search(r"payable|due|balance", lab) else 0) + (4 if "round" in lab else 0)
+            + (3 if "grand" in lab else 0) + (2 if re.search(r"incl|indl|inclusive|with\s*gst|\bgst\b|\btax\b", lab) else 0)
+            + (1 if re.search(r"amt|amount", lab) else 0))
+
+
+def _value_below(label: TextLine, lines: list[TextLine]) -> Optional[TextLine]:
+    """An amount on the next row, to the right of the label, if that row carries no label text of its own."""
+    h = _h(label)
+    below = [l for l in lines if l is not label and label.bbox[3] - 5 <= l.bbox[1] <= label.bbox[3] + 1.6 * h
+             and l.bbox[0] > label.bbox[0] and parse_amount(l.text) is not None and not _CURRENCY_TOKEN.fullmatch(l.text.strip())]
+    if not below:
+        return None
+    v = min(below, key=lambda l: l.bbox[1])
+    own_label = any(l is not v and _vov(v, l) >= 0.5 and l.bbox[2] <= v.bbox[0] + 5 and len(re.findall(r"[A-Za-z]", l.text)) >= 3
+                    for l in lines)
+    return None if own_label else v
+
+
+def _total_candidates(pages: list[PageResult]) -> list[dict]:
+    out = []
+    for pi, pg in enumerate(pages):
+        for ln in pg.lines:
+            label, inline = _label_value(ln)
+            lab = _clean_label(label)
+            if not _TOTALISH.search(lab) or _NOT_TOTAL.search(lab):
+                continue
+            penalty_score = 0
+            if inline is not None:
+                vcell, text = ln, inline
+            else:
+                vcell = right_value_cell(ln, pg.lines)
+                if vcell is None:
+                    vcell = _value_below(ln, pg.lines)
+                    penalty_score = 1
+                if vcell is None:
+                    continue
+                text = vcell.text
+            val = parse_amount(text)
+            # a row like 'Total  11.32  0.68' (GST summary) has more amounts to its right: not the invoice total
+            if val is None or _amounts_right_of(vcell, pg.lines) >= 1:
+                continue
+            val = abs(val)                     # 'Total - 38.80': the hyphen is a separator, not a minus
+            out.append({"score": _score_total(lab) - penalty_score, "pi": pi, "page": pg.page, "y": ln.bbox[1], "value": round(val, 2),
+                        "src": [ln] if vcell is ln else [ln, vcell], "text": text})
+    return out
+
+
+def _find_totals(pages: list[PageResult], rnd: Field) -> tuple[Field, Field]:
+    """(grand_total, total_amount). The final total is the amount printed BELOW the rounding row that equals
+    an earlier total + rounding; if only the pre-rounding total is printed, it is derived."""
+    cands = _total_candidates(pages)
+    if not cands:
+        sub = _find_amount(pages, LABELS["subtotal"][1:2])                    # plain 'Sub Total'
+        if sub.value is not None:
+            return Field(), Field(value=sub.value, raw=f"{sub.raw} (no total found: using subtotal)", method="derived",
+                                  confidence=round(sub.confidence * 0.6, 3), page=sub.page, bbox=sub.bbox)
+        return Field(), Field()
+    key = lambda c: (c["score"], c["pi"], c["y"])                                       # noqa: E731
+    mk = lambda c: _amount_field(c["value"], c["src"], c["page"], c["text"])             # noqa: E731
+    r = rnd.value or 0.0
+    for c in cands:                  # '6617' (decimal point lost) -> 66.17, but only if another candidate confirms it
+        t = c["text"].strip()
+        if re.fullmatch(r"\d{3,}", t):
+            alt = int(t) / 100
+            if any(abs(alt - o["value"]) <= 0.011 or abs(alt + r - o["value"]) <= 0.011 or abs(o["value"] + r - alt) <= 0.011
+                   for o in cands if o is not c):
+                c["value"], c["text"] = round(alt, 2), f"{t[:-2]} {t[-2:]}"
+    if rnd.value is not None and rnd.bbox:
+        below = lambda c: (c["page"], c["y"]) > (rnd.page, rnd.bbox[1])                  # noqa: E731
+        finals = [c for c in cands if below(c) and any(
+            abs(o["value"] + rnd.value - c["value"]) <= 0.011 for o in cands if o is not c)]
+        if finals:
+            tot = max(finals, key=key)
+            grands = [c for c in cands if not below(c) and abs(c["value"] + rnd.value - tot["value"]) <= 0.011]
+            return (mk(max(grands, key=key)) if grands else Field()), mk(tot)
+        above = [c for c in cands if not below(c)]
+        if not above:                          # the only total is printed below the rounding row: it is already final
+            return Field(), mk(max(cands, key=key))
+        g = max(above, key=key)
+        gf = mk(g)
+        return gf, Field(value=round(g["value"] + rnd.value, 2), raw="total + rounding adjustment",
+                         confidence=round(gf.confidence * 0.9, 3), method="derived", page=g["page"], bbox=gf.bbox)
+    best = mk(max(cands, key=key))
+    has_grand = any("grand" in _clean_label(_label_value(c["src"][0])[0]) for c in [max(cands, key=key)])
+    return (best if has_grand else Field()), best
 
 
 # --------------------------------------------------------------------------
@@ -436,7 +620,7 @@ def _parse_row(values: dict[str, str]) -> tuple[LineItem, bool, dict[str, float]
             else:
                 rates[col] = v
         elif col in NUMERIC_COLS:
-            v = parse_amount(t)
+            v = parse_amount(t, tax_code=True)
             attr = {"taxable": "taxable_value"}.get(col, col)
             if v is None:
                 it.notes.append(f"{col}_unparsed:{t}")
@@ -459,7 +643,7 @@ def _finish_item(it: LineItem, rates: dict[str, float]) -> None:
         it.derived.append("taxable_value")
 
 
-def _extract_items(pages: list[PageResult]) -> list[LineItem]:
+def _extract_table_items(pages: list[PageResult]) -> list[LineItem]:
     items: list[LineItem] = []
     item_rates: list[dict[str, float]] = []     # per-item CGST%/SGST%/IGST% columns, parallel to items
     cols: Optional[list[_Col]] = None
@@ -507,7 +691,7 @@ def _extract_items(pages: list[PageResult]) -> list[LineItem]:
             top = min(c.bbox[1] for c in row)
             if it.description and not has_numbers:
                 if items and items[-1].page == pg.page and prev_bottom is not None and top - prev_bottom < 1.5 * row_h:
-                    items[-1].description += " " + it.description
+                    items[-1].description = f"{items[-1].description or ''} {it.description}".strip()
                     prev_bottom = max(c.bbox[3] for c in row)
                 continue
             if not has_numbers:
@@ -522,6 +706,29 @@ def _extract_items(pages: list[PageResult]) -> list[LineItem]:
         it.row = n
         _finish_item(it, rates)
     return items
+
+
+_OK_NOTES = ("decimal_guess", "amount_missing")
+
+
+def _usable(items: list[LineItem]) -> tuple[int, int]:
+    """Quality of a parse: (rows with a description and an amount minus 2 x broken rows, rows with a quantity)."""
+    def good(i: LineItem) -> bool:
+        return bool(i.description) and (i.total is not None or "amount_missing" in i.notes) \
+            and all(n.startswith(_OK_NOTES) for n in i.notes)
+    g = sum(1 for i in items if good(i))
+    return g - 2 * (len(items) - g), sum(1 for i in items if i.quantity is not None)
+
+
+def _extract_items(pages: list[PageResult]) -> list[LineItem]:
+    """Ruled-table invoices use the column parser; receipts (no table) use the row-pattern parser.
+    The receipt parser must be strictly better to override the table parser."""
+    table = _extract_table_items(pages)
+    receipt = extract_receipt_items(pages)
+    chosen = receipt if _usable(receipt) > _usable(table) else table
+    for n, it in enumerate(chosen, 1):
+        it.row = n
+    return chosen
 
 
 # --------------------------------------------------------------------------
@@ -550,10 +757,11 @@ def extract_invoice(doc: DocumentResult) -> ExtractedInvoice:
     fields["supplier_name"] = _find_supplier_name(pages)
     fields["supplier_gstin"], fields["customer_gstin"] = _find_gstins(pages)
     fields["customer_name"] = _find_customer_name(pages)
-    for name in ("subtotal", "discount_total", "cgst", "sgst", "igst", "tax_amount", "grand_total", "round_off"):
+    for name in ("subtotal", "discount_total", "cgst", "sgst", "igst", "tax_amount", "round_off"):
         fields[name] = _find_amount(pages, LABELS[name])
-    payable = _find_amount(pages, LABELS["_payable"])
-    fields["total_amount"] = payable if payable.value is not None else _find_amount(pages, LABELS["_total"])
+    if fields["round_off"].value is not None and abs(fields["round_off"].value) > 1.0:
+        fields["round_off"] = Field()
+    fields["grand_total"], fields["total_amount"] = _find_totals(pages, fields["round_off"])
 
     items = _extract_items(pages)
 
@@ -578,6 +786,10 @@ def extract_invoice(doc: DocumentResult) -> ExtractedInvoice:
             derive("subtotal", sum(tv), "sum of line-item taxable values")
     if fields["total_amount"].value is None and fields["grand_total"].value is not None:
         derive("total_amount", fields["grand_total"].value, "equals grand total")
+    sub, tot = fields["subtotal"].value, fields["total_amount"].value
+    if fields["tax_amount"].value is None and sub and tot and 0 < tot - sub <= 0.3 * sub:
+        fields["tax_amount"] = Field(value=round(tot - sub, 2), raw="total - subtotal", method="derived",
+                                     confidence=round(0.9 * min(fields["subtotal"].confidence, fields["total_amount"].confidence), 3))
 
     inv = ExtractedInvoice(source_file=doc.source_file, sha256=doc.sha256,
                            extractor_version=EXTRACTOR_VERSION, fields=fields, items=items)

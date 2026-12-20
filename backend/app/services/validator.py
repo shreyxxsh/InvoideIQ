@@ -12,7 +12,7 @@ ROUNDING_TOL = 0.51      # invoices commonly round to the nearest rupee
 LINE_TOL = 0.06          # per-line arithmetic should match to the paisa
 LOW_CONF = 0.80
 MIN_LONG_SIDE_PX = 1000  # below this the source image is too small for reliable OCR
-REQUIRED = ["invoice_number", "invoice_date", "supplier_name", "total_amount"]
+REQUIRED = ["invoice_date", "supplier_name", "total_amount"]       # missing => error (blocks verification)
 
 
 def _close(a, b, tol=ROUNDING_TOL) -> bool:
@@ -44,8 +44,10 @@ def validate(inv: ExtractedInvoice, doc: DocumentResult) -> None:
     for name in REQUIRED:
         if v(name) is None:
             add("error", name, "Not found.")
-    if v("customer_name") is None:
-        add("warning", "customer_name", "Not found.")
+    if v("invoice_number") is None:      # many receipts / cash bills simply have none: warn, don't block
+        add("warning", "invoice_number", "Not found. Add it if the document has one (needed to detect duplicates).")
+    if v("customer_name") is None:       # retail receipts rarely name the buyer
+        add("info", "customer_name", "No customer/buyer name found.")
     for name, fld in f.items():
         if fld.value is not None and fld.confidence < LOW_CONF:
             add("warning", name, f"Low confidence ({fld.confidence:.2f}); please verify.")
@@ -66,7 +68,7 @@ def validate(inv: ExtractedInvoice, doc: DocumentResult) -> None:
 
     # --- line items ---------------------------------------------------------
     if not inv.items:
-        add("error", "items", "No line items found.")
+        add("warning", "items", "No line items found. Add them manually if you need them.")
     for it in inv.items:
         tag = f"items[{it.row}]"
         taxes = [x for x in (it.cgst, it.sgst, it.igst) if x is not None]
@@ -83,8 +85,19 @@ def validate(inv: ExtractedInvoice, doc: DocumentResult) -> None:
                 add("warning", tag, f"qty {it.quantity} x rate {it.unit_price} = {gross:.2f}, taxable shows {it.taxable_value}.")
         if it.confidence < LOW_CONF:
             add("warning", tag, f"Low OCR confidence ({it.confidence:.2f}).")
+        if (it.quantity is not None and it.unit_price is not None and it.total is not None
+                and it.taxable_value is None):               # receipts: price x qty = amount (a discount may reduce it)
+            gross = it.quantity * it.unit_price
+            if not (_close(gross, it.total, LINE_TOL) or _close(gross - (it.discount or 0), it.total, LINE_TOL)):
+                add("warning", tag, f"qty {it.quantity:g} x price {it.unit_price:g} = {gross:.2f}, but the amount is {it.total}.")
         for n in it.notes:
-            add("warning", tag, f"Could not read cell ({n}).")
+            kind, _, val = n.partition(":")
+            if kind == "decimal_guess":
+                add("warning", tag, f"The decimal point was missing in the scan; read as {val}. Please check.")
+            elif kind == "amount_missing":
+                add("info", tag, "No amount printed for this item (free item or unread).")
+            else:
+                add("warning", tag, f"Could not read cell ({n}).")
 
     # --- document-level arithmetic ---------------------------------------
     sub, tax, disc = v("subtotal"), v("tax_amount"), v("discount_total")

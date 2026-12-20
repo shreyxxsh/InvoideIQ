@@ -24,7 +24,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("-o", "--output-dir", default="output", help="where to save .json/.txt (default: output)")
     ap.add_argument("--dpi", type=int, default=200, help="render DPI for scanned PDF pages (default 200)")
     ap.add_argument("--lang", default="en", help="PaddleOCR language (default en)")
-    ap.add_argument("--no-preprocess", action="store_true", help="skip OpenCV preprocessing")
+    ap.add_argument("--no-preprocess", action="store_true", help="skip OpenCV preprocessing (resize/deskew)")
+    ap.add_argument("--enhance", action="store_true",
+                    help="also denoise + boost contrast (can erase decimal points on thermal receipts; faded scans only)")
     ap.add_argument("--force-ocr", action="store_true", help="OCR PDFs even if they have embedded text")
     ap.add_argument("--debug", action="store_true", help="save images with OCR boxes drawn (colour = confidence)")
     ap.add_argument("--quiet", action="store_true", help="do not print extracted text")
@@ -51,7 +53,7 @@ def main(argv: list[str] | None = None) -> int:
     for f in files:
         try:
             result = process_document(
-                f, engine_factory, dpi=args.dpi, preprocess=not args.no_preprocess,
+                f, engine_factory, dpi=args.dpi, preprocess=not args.no_preprocess, enhance=args.enhance,
                 force_ocr=args.force_ocr,
                 debug_dir=(out_dir / "debug") if args.debug else None)
         except InvoiceProcessingError as exc:

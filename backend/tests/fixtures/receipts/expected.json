@@ -1,0 +1,17 @@
+{
+ "X00016469619": {"supplier": "INDAH GIFT & HOME DECO", "date": "2018-10-19", "total": 60.30, "invoice": null,
+                  "items": [["ST-PRIVILEGE CARD/GD INDAH", 1, 10.00], ["GF-TABLE LAMP/STITCH", 1, 55.90]]},
+ "X51005230617": {"supplier": "Gerbang Alaf Restaurants Sdn Bhd", "date": "2018-01-18", "total": 26.60, "invoice": "003281900229170",
+                  "items": [["ChicMcMuffin", 2, 11.00], ["M Porridge", 1, 5.60], ["BM 2HotCakes", 1, 10.00], ["L Coke", 1, null]]},
+ "X51005301659": {"supplier": "HOME MASTER HARDWARE & ELECTRICAL", "date": "2017-12-22", "total": 15.90, "invoice": "CS67832",
+                  "items": [["24MMx7Y M.ONE TAPE", 1, 15.90]]},
+ "X51005444046": {"supplier": "STAR GROCER SDN BHD", "date": "2018-03-25", "total": 66.15, "invoice": "DSP05201803250022",
+                  "items": [["CARROT S/M 500GM CH (PKT)", 8, 12.72], ["JAMBU BATU (GUAVA SEEDLESS/ MUTIARA) KG", 0.214, 1.48],
+                            ["MANGO HONEY (SUSU) (KG)", 0.528, 2.59], ["PINEAPPLE LOCAL 1S", 2, 17.20],
+                            ["TIMUN JEPUN (JAPANESE CUCUMBER) KG", 0.837, 1.08], ["US GREEN APPLE (175) 10S", 1, 7.50],
+                            ["VALENCIA SA (105) 8S", 4, 23.60]]},
+ "X51005453804": {"supplier": "JAN HING STATIONERY SDN BHD", "date": "2018-03-27", "total": 12.00, "invoice": "CS-20243",
+                  "items": [["F/Castell 187057-75 Tack-t", 2, 12.00]]},
+ "X51005568881": {"supplier": "HON HWA HARDWARE TRADING", "date": "2017-09-21", "total": 10.40, "invoice": "87870",
+                  "items": [["3/4\" ALUMINIUM ROD", 0.9, 5.40], ["PVC WALLPLUG (50PCS)", 5, 5.00]]}
+}

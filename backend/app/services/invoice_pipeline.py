@@ -52,10 +52,10 @@ def _sha256(path: Path) -> str:
 
 
 def _ocr_page(image: np.ndarray, page_no: int, dpi: int, engine: OCREngine,
-              do_preprocess: bool, debug_hook) -> PageResult:
+              do_preprocess: bool, debug_hook, enhance: bool = False) -> PageResult:
     steps: list[str] = []
     if do_preprocess:
-        image, steps = imgp.preprocess(image)
+        image, steps = imgp.preprocess(image, denoise=enhance, enhance_contrast=enhance)
     lines = engine.recognize(image)
     if debug_hook:
         debug_hook(page_no, image, lines)
@@ -72,6 +72,7 @@ def process_document(
     *,
     dpi: int = 200,
     preprocess: bool = True,
+    enhance: bool = False,
     force_ocr: bool = False,
     debug_dir: str | Path | None = None,
 ) -> DocumentResult:
@@ -122,13 +123,13 @@ def process_document(
                 else:
                     image, used_dpi = pdfp.render_page(page, dpi)
                     pages.append(_ocr_page(image, i + 1, used_dpi, get_engine(),
-                                           preprocess, debug_hook))
+                                           preprocess, debug_hook, enhance))
         finally:
             doc.close()
     else:
         file_type = "image"
         image = imgp.load_image(path)
-        pages.append(_ocr_page(image, 1, 0, get_engine(), preprocess, debug_hook))
+        pages.append(_ocr_page(image, 1, 0, get_engine(), preprocess, debug_hook, enhance))
 
     for p in pages:
         if p.method == "ocr" and not p.lines:

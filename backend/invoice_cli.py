@@ -48,6 +48,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-excel", action="store_true")
     ap.add_argument("--dpi", type=int, default=200)
     ap.add_argument("--no-preprocess", action="store_true")
+    ap.add_argument("--enhance", action="store_true", help="also denoise + boost contrast (faded scans only; can erase decimal points)")
     ap.add_argument("--force-ocr", action="store_true")
     ap.add_argument("--debug", action="store_true", help="save OCR box images")
     args = ap.parse_args(argv)
@@ -75,7 +76,7 @@ def main(argv: list[str] | None = None) -> int:
             if f.suffix.lower() == ".json":
                 doc = load_document_result(f)
             else:
-                doc = process_document(f, engine_factory, dpi=args.dpi, preprocess=not args.no_preprocess,
+                doc = process_document(f, engine_factory, dpi=args.dpi, preprocess=not args.no_preprocess, enhance=args.enhance,
                                        force_ocr=args.force_ocr, debug_dir=(out / "debug") if args.debug else None)
                 save_ocr_outputs(doc, f.stem, out)
             inv = extract_invoice(doc)

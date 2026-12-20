@@ -5,6 +5,11 @@ so we keep colour/greyscale and only apply gentle clean-up. Every step is
 reported so we can later measure "OCR with vs without preprocessing"
 (Section 8 of the project plan).
 
+Defaults are deliberately minimal (resize + deskew). Denoising and contrast
+enhancement are OPT-IN: on thermal receipts the non-local-means denoise erased
+the tiny decimal points ("66.15" became "66 15"), costing ~10% of the amounts
+on a 6-receipt benchmark, and gave no benefit on noisy scans.
+
 NOTE: deskew/resizing change geometry, so OCR bounding boxes are in the
 coordinate space of the *preprocessed* image.
 """
@@ -75,8 +80,8 @@ def rotate_image(img: np.ndarray, angle: float) -> np.ndarray:
                           borderValue=(255, 255, 255))
 
 
-def preprocess(img: np.ndarray, *, deskew: bool = True, denoise: bool = True,
-               enhance_contrast: bool = True) -> tuple[np.ndarray, list[str]]:
+def preprocess(img: np.ndarray, *, deskew: bool = True, denoise: bool = False,
+               enhance_contrast: bool = False) -> tuple[np.ndarray, list[str]]:
     """Apply gentle clean-up. Returns (image, list of steps applied)."""
     steps: list[str] = []
     out = img
