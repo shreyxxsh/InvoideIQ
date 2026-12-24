@@ -1,7 +1,8 @@
 """Score supplier / date / total extraction on the public SROIE receipt dataset.
 
     python tools/evaluate_sroie.py --img data/img --key data/key --cache ocr_cache --engine paddleocr
-Ground truth (company/date/total) comes from <id>.json in --key. OCR results are cached in --cache,
+Ground truth (company/date/total) comes from <id>.json or <id>.txt in --key (the original SROIE
+download calls this folder "entities"; the files hold the same small JSON object). OCR results are cached in --cache,
 so repeated runs only re-run the (fast) extraction. Use --start/--count to process a slice.
 """
 from __future__ import annotations
@@ -46,8 +47,8 @@ def main() -> int:
     hits = {"supplier": 0, "supplier_close": 0, "date": 0, "total": 0}
     fails = []
     for img in imgs:
-        key = Path(args.key) / f"{img.stem}.json"
-        if not key.exists():
+        key = next((k for k in (Path(args.key) / f"{img.stem}.json", Path(args.key) / f"{img.stem}.txt") if k.exists()), None)
+        if key is None:
             continue
         cf = cache / f"{img.stem}.json"
         if not cf.exists():
@@ -62,7 +63,7 @@ def main() -> int:
                 for l in p["lines"]:
                     l.pop("polygon", None)
             cf.write_text(json.dumps(d))
-        gt = json.loads(key.read_text())
+        gt = json.loads(key.read_text(encoding="utf-8", errors="ignore"))
         inv = extract_invoice(load_document_result(cf))
         n += 1
         sup, dt, tot = inv.value("supplier_name"), inv.value("invoice_date"), inv.value("total_amount")

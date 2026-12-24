@@ -47,6 +47,9 @@ class Invoice(Base):
     field_meta: Mapped[dict] = mapped_column(JSON, default=dict)           # per-field confidence/bbox/method
     original_extraction: Mapped[Optional[dict]] = mapped_column(JSON)      # untouched machine output (for accuracy metrics)
 
+    # Reserved for per-shop accounts (a future users/shops table). Always NULL for now; stored from day one so
+    # adding accounts later needs no data migration of existing invoices.
+    owner_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid, index=True)
     duplicate_of_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         Uuid, ForeignKey("invoices.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

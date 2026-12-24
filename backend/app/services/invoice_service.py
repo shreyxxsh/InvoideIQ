@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import asdict
 from datetime import date, datetime, timezone
 from decimal import Decimal
+from types import SimpleNamespace
 from typing import Optional
 
 from sqlalchemy import select
@@ -21,6 +22,24 @@ NON_FINAL = ("processing", "failed")
 
 
 # ---- value coercion -----------------------------------------------------------
+def _clean(s: str) -> str:
+    """PostgreSQL refuses NUL characters in text; strip them (and other control junk from OCR)."""
+    return "".join(c for c in s if c == "\n" or c == "\t" or ord(c) >= 32)
+
+
+def _limit(table, column: str) -> Optional[int]:
+    """Declared max length of a text column (None = unlimited). PostgreSQL enforces it, SQLite does not."""
+    return getattr(table.c[column].type, "length", None)
+
+
+def clip(table, column: str, value: Optional[str]) -> Optional[str]:
+    if value is None:
+        return None
+    value = _clean(str(value)).strip()
+    n = _limit(table, column)
+    return (value[:n] if n else value) or None
+
+
 def _dec(v) -> Optional[Decimal]:
     return None if v is None else Decimal(str(round(float(v), 4)))
 
@@ -32,7 +51,7 @@ def coerce(name: str, v):
         return Decimal(str(round(float(v), 2)))
     if name == "invoice_date":
         return v if isinstance(v, date) else date.fromisoformat(str(v))
-    s = str(v).strip()
+    s = clip(Invoice.__table__, name, v)
     if not s:
         return None
     return s.upper().replace(" ", "") if name.endswith("gstin") else s
@@ -57,18 +76,29 @@ def apply_extraction(db: Session, inv: Invoice, doc: DocumentResult, ext: Extrac
     inv.original_extraction = ext.to_dict()
     inv.file_type, inv.page_count, inv.error_message = doc.file_type, doc.num_pages, None
     inv.verified_at = None
-    inv.items = [InvoiceItem(row_no=it.row, confidence=it.confidence, derived=list(it.derived),
-                             **{f: (_dec(getattr(it, f)) if f in ITEM_DECIMALS else getattr(it, f)) for f in ITEM_FIELDS})
+    inv.items = [InvoiceItem(row_no=it.row, confidence=it.confidence, derived=list(it.derived), **_item_values(it))
                  for it in ext.items]
     methods = {p.method for p in doc.pages}
     confs = [p.avg_confidence for p in doc.pages if p.avg_confidence is not None]
     db.add(ExtractionLog(
-        invoice=inv, raw_text=doc.full_text, ocr_engine=doc.ocr_engine, processing_time=doc.processing_time_s,
+        invoice=inv, raw_text=_clean(doc.full_text), ocr_engine=doc.ocr_engine, processing_time=doc.processing_time_s,
         extraction_method=methods.pop() if len(methods) == 1 else "mixed",
         confidence_score=round(sum(confs) / len(confs), 4) if confs else None,
         pages_meta=[{"page": p.page, "method": p.method, "width": p.width, "height": p.height, "dpi": p.dpi,
                      "avg_confidence": p.avg_confidence, "preprocessing": p.preprocessing} for p in doc.pages]))
     refresh_status(db, inv)
+
+
+def _item_values(it) -> dict:
+    """Column values for one line item, clipped to what the table can hold."""
+    vals = {f: (_dec(getattr(it, f)) if f in ITEM_DECIMALS else getattr(it, f)) for f in ITEM_FIELDS}
+    t = InvoiceItem.__table__
+    vals["description"] = clip(t, "description", vals["description"])
+    vals["uom"] = clip(t, "uom", vals["uom"])
+    code = clip(t, "hsn_code", vals["hsn_code"])
+    # a code longer than the column is an item/barcode number, not an HSN: drop it instead of cutting it in half
+    vals["hsn_code"] = code if code and len(str(vals["hsn_code"]).strip()) <= (_limit(t, "hsn_code") or 10**9) else None
+    return vals
 
 
 # ---- DB -> extraction objects -----------------------------------------------------
@@ -157,7 +187,7 @@ def update_invoice(db: Session, inv: Invoice, data: dict) -> None:
         old_items = list(inv.items)
         new_items = []
         for n, row in enumerate(items_in, 1):
-            vals = {f: (_dec(row.get(f)) if f in ITEM_DECIMALS else (row.get(f) or None)) for f in ITEM_FIELDS}
+            vals = _item_values(SimpleNamespace(**{f: row.get(f) for f in ITEM_FIELDS}))
             if n <= len(old_items):
                 for f in ITEM_FIELDS:
                     if _out(vals[f]) != _out(getattr(old_items[n - 1], f)):

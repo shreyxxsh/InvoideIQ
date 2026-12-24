@@ -50,6 +50,9 @@ async def upload_invoices(response: Response, background: BackgroundTasks,
     for f in files:
         name = Path(f.filename or "upload").name
         ext = Path(name).suffix.lower()
+        limit_len = Invoice.__table__.c.source_file.type.length
+        if len(name) > limit_len:                          # keep the extension when shortening a very long filename
+            name = name[: limit_len - len(ext)] + ext
         if ext not in SUPPORTED_EXTENSIONS:
             results.append(UploadResult(filename=name, status="rejected",
                                         message=f"Unsupported type {ext!r}. Use PDF, JPG, PNG, etc."))

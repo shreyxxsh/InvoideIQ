@@ -35,3 +35,25 @@ After changing frontend code for everyday use, rebuild: `npm.cmd run build` (ins
 - **First upload is slow** -> PaddleOCR loads its models on first use (about a minute); later uploads are faster.
 - **An invoice is stuck on "processing"** -> restart the server; interrupted invoices are marked failed and can be
   reprocessed from the review screen.
+
+## Database
+The app uses SQLite out of the box. For PostgreSQL (shared use, backups) see `backend/docs/POSTGRESQL.md`.
+
+## Password and phone access
+By default the app only answers on this PC (`start_invoiceiq.bat`, address 127.0.0.1) and needs no password.
+
+To use it from a phone or tablet on the **same Wi-Fi**:
+1. Set a password once (from `backend`, venv active): `python tools\set_password.py` (at least 8 characters;
+   a few words are easy to remember and hard to guess). Change it the same way; `--remove` turns it off.
+2. Start with **`start_invoiceiq_wifi.bat`** instead. It refuses to start without a password, and prints the address to
+   type on the phone (e.g. `http://192.168.1.23:8000`). When Windows asks about the firewall, allow **private** networks only.
+3. Sign in with the password. Sessions last 7 days (`SESSION_HOURS` in `.env`); changing the password signs everyone out.
+
+Notes: this is one shared password for the shop, not separate user accounts. The connection is plain http, which
+is fine on your own Wi-Fi but **not** for the internet - do not expose this port to the internet. After 5 wrong
+passwords the sign-in is locked for a growing time. Add `backend/auth.json` to `.gitignore` (it holds the hash).
+
+## "No module named uvicorn" / the start script cannot find the packages
+The start scripts run `backend\venv\Scripts\python.exe` directly (they do not activate the venv). That message means the
+venv has no packages, or the project folder was moved/copied after the venv was created. In `backend`:
+`venv\Scripts\python.exe -m pip install -r requirements.txt` - or delete `venv`, run `python -m venv venv`, and install again.

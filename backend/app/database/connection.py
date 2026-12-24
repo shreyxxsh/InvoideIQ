@@ -33,9 +33,28 @@ class Base(DeclarativeBase):
     pass
 
 
+def alembic_config():
+    from alembic.config import Config
+    from app.core.config import BASE_DIR
+    cfg = Config(str(BASE_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BASE_DIR / "alembic"))    # absolute: works from any folder
+    return cfg
+
+
 def init_db() -> None:
+    """Bring the database to the latest schema using the Alembic migrations (safe to call on every start).
+
+    A database created by the older create_all() code has tables but no alembic_version table: it already
+    has the 0001 schema, so it is stamped as such and then upgraded."""
+    from alembic import command
+    from sqlalchemy import inspect
+
     from app import models  # noqa: F401  (register tables)
-    Base.metadata.create_all(engine)
+    cfg = alembic_config()
+    insp = inspect(engine)
+    if insp.has_table("invoices") and not insp.has_table("alembic_version"):
+        command.stamp(cfg, "0001")
+    command.upgrade(cfg, "head")
 
 
 def get_db():

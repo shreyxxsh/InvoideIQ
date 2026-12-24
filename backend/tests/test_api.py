@@ -275,3 +275,36 @@ def test_accuracy_report_measures_what_humans_corrected(client):
     assert 0 < rep["overall"]["precision"] < 1
     api = client.get("/api/reports/accuracy").json()
     assert api["invoices"] >= 1 and "avg_processing_s" in api
+
+
+def test_oversized_extracted_values_do_not_break_storage(client):
+    """PostgreSQL rejects text longer than the column; SQLite silently accepts it. Long item codes, runaway OCR
+    tokens and very long filenames must be clipped, not crash processing."""
+    from app.database import connection
+    from app.models import Invoice
+    from app.services.invoice_types import FIELD_NAMES, ExtractedInvoice, Field, LineItem
+
+    name = "x" * 400 + ".pdf"                                       # 404-char filename
+    _, body = upload(client, name, ABC + b"\n% long name\n")
+    iid = body[0]["id"]
+    assert client.get(f"/api/invoices/{iid}").json()["processing_status"] != "failed"
+    assert len(client.get(f"/api/invoices/{iid}").json()["source_file"]) <= 255
+
+    fields = {n: Field() for n in FIELD_NAMES}
+    fields["invoice_number"] = Field(value="9" * 150, confidence=0.9)
+    fields["supplier_name"] = Field(value="S" * 400, confidence=0.9)
+    fields["supplier_gstin"] = Field(value="G" * 40, confidence=0.9)
+    item = LineItem(row=1, description="d" * 3000, hsn_code="200033100148002149", uom="PIECES-OF-SOMETHING-LONG", total=5.0)
+    ext = ExtractedInvoice(source_file="a.pdf", sha256="s", extractor_version="t", fields=fields, items=[item])
+    with connection.SessionLocal() as db:
+        inv = db.get(Invoice, __import__("uuid").UUID(iid))
+        from app.services.invoice_service import apply_extraction
+        from app.services.ocr_types import DocumentResult
+        doc = DocumentResult(source_file="a.pdf", file_type="pdf", sha256="s", num_pages=1, pages=[], full_text="",
+                             processing_time_s=0, created_at="")
+        apply_extraction(db, inv, doc, ext)
+        db.commit()                                                 # raises on PostgreSQL before the fix
+        db.refresh(inv)
+        assert len(inv.invoice_number) <= 100 and len(inv.supplier_name) <= 255 and len(inv.supplier_gstin) <= 20
+        assert inv.items[0].hsn_code is None or len(inv.items[0].hsn_code) <= 12
+        assert len(inv.items[0].uom) <= 20

@@ -36,3 +36,10 @@ Thumbs.db
 
 # Generated files
 *.log
+
+backend/auth.json
+backend/.env
+backend/invoiceiq.db
+backend/uploads/
+backend/sroie_keys
+backend/test_res_new

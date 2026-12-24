@@ -26,6 +26,8 @@ class Settings:
     ocr_dpi: int
     ocr_enhance: bool
     max_upload_mb: int
+    auth_file: Path
+    session_hours: int
     cors_origins: list[str]
 
 
@@ -40,6 +42,8 @@ def load_settings() -> Settings:
         ocr_dpi=int(os.getenv("OCR_DPI", "200")),
         ocr_enhance=os.getenv("OCR_ENHANCE", "0").lower() in ("1", "true", "yes"),
         max_upload_mb=int(os.getenv("MAX_UPLOAD_MB", "20")),
+        auth_file=Path(os.getenv("AUTH_FILE", str(BASE_DIR / "auth.json"))),     # exists => password protection is ON
+        session_hours=int(os.getenv("SESSION_HOURS", "168")),
         cors_origins=[o.strip() for o in os.getenv(
             "CORS_ORIGINS", "http://localhost:5173,http://localhost:3000").split(",") if o.strip()],
     )
