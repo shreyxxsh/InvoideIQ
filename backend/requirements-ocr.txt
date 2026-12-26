@@ -1,0 +1,6 @@
+# OCR engines (large downloads; install paddlepaddle BEFORE paddleocr).
+paddlepaddle>=3.0,<4
+paddleocr>=3.0,<4
+
+# Optional faster, lighter second engine (OCR_ENGINE=rapidocr / --engine rapidocr). It drops spaces inside words.
+# rapidocr-onnxruntime

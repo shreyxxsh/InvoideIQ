@@ -1,0 +1,7 @@
+-r requirements.txt
+
+pytest>=8
+httpx>=0.27          # needed by FastAPI's TestClient
+reportlab>=4         # generates the synthetic sample invoices used in tests
+ruff>=0.5            # lint
+# pgserver           # optional: embeds a real PostgreSQL so the tests also run against it

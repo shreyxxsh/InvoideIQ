@@ -150,7 +150,7 @@ def test_excel_export(tmp_path, greenmart):
     assert wb.sheetnames == ["Invoices", "Line Items", "Review Flags", "Supplier Summary", "Monthly Summary", "GST by Rate"]
     inv, items = wb["Invoices"], wb["Line Items"]
     hdr = [c.value for c in inv[1]]
-    row = dict(zip(hdr, [c.value for c in inv[2]]))
+    row = dict(zip(hdr, [c.value for c in inv[2]], strict=False))
     assert row["Invoice No"] == "GM-2026-204" and row["Total Amount"] == 1267
     assert str(row["Items Total (calc)"]).startswith("=") and items.max_row == 5
     assert items["E2"].value == "0713"                                      # HSN stays text

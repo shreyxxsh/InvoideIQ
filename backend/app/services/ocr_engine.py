@@ -81,7 +81,7 @@ class PaddleOCREngine(OCREngine):
                 polys = data.get("rec_polys")
                 if polys is None or len(polys) == 0:
                     polys = data.get("dt_polys", [])
-                for poly, text, conf in zip(polys, texts, scores):
+                for poly, text, conf in zip(polys, texts, scores, strict=False):   # OCR output; tolerate a short list
                     line = to_text_line(poly, text, conf)
                     if line:
                         lines.append(line)

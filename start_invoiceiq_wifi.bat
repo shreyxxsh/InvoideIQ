@@ -22,7 +22,7 @@ if errorlevel 1 (
   echo.
   echo The Python environment in backend\venv is missing packages ^(or it was moved from another folder^).
   echo Fix: in a terminal in the backend folder, run
-  echo     venv\Scripts\python.exe -m pip install -r requirements.txt
+  echo     venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-ocr.txt
   echo If that does not work, delete the venv folder, run  python -m venv venv  and install again.
   echo.
   pause

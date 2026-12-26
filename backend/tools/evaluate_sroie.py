@@ -57,7 +57,7 @@ def main() -> int:
             from app.services.invoice_pipeline import process_document
             from app.services.ocr_engine import get_engine
             engine = engine or get_engine(args.engine)
-            doc = process_document(img, lambda: engine)
+            doc = process_document(img, lambda e=engine: e)
             d = doc.to_dict()
             for p in d["pages"]:
                 for l in p["lines"]:

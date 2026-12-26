@@ -189,7 +189,7 @@ def page_image(invoice_id: uuid.UUID, page: int, dpi: int = Query(110, ge=50, le
     try:
         doc = pdfp.open_pdf(inv.file_path)
     except InvoiceProcessingError as exc:
-        raise HTTPException(422, str(exc))
+        raise HTTPException(422, str(exc)) from exc
     try:
         if not 1 <= page <= doc.page_count:
             raise HTTPException(404, "Page not found.")

@@ -1,29 +1,22 @@
-# Python 3.10 - 3.12 recommended (Windows: use the python.org installer, 64-bit)
-# Core
+# InvoiceIQ backend - runtime packages (Python 3.10 - 3.12; Windows: use the python.org installer, 64-bit)
+#   pip install -r requirements.txt            # this file: API, database, PDF/image handling, Excel
+#   pip install -r requirements-ocr.txt        # the OCR engine (large download)
+#   pip install -r requirements-dev.txt        # tests and lint (includes this file)
+
+# Documents and images
 PyMuPDF>=1.24.3
-opencv-python>=4.9
+opencv-python-headless>=4.9
 numpy>=1.26,<3
 
-# OCR (install paddlepaddle first; see README)
-paddlepaddle>=3.0,<4
-paddleocr>=3.0,<4
-
-# API + database (SQLite built in). For PostgreSQL also install ONE driver: psycopg[binary] or pg8000
-# (see docs/POSTGRESQL.md)
-alembic>=1.13
+# API
 fastapi>=0.110
 uvicorn[standard]>=0.29
-sqlalchemy>=2.0
 python-multipart>=0.0.9
+
+# Database: SQLite is built in. For PostgreSQL also install ONE driver (see docs/POSTGRESQL.md):
+#   psycopg[binary]   or the pure-Python   pg8000
+sqlalchemy>=2.0
+alembic>=1.13
 
 # Excel export
 openpyxl>=3.1
-
-# Optional second OCR engine (--engine rapidocr)
-# rapidocr-onnxruntime
-
-# Dev / tests
-httpx>=0.27
-# pgserver  # optional: lets the test-suite also exercise a real PostgreSQL
-pytest>=8
-reportlab>=4

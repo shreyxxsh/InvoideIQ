@@ -39,7 +39,7 @@ def make_digital_pdf(path: Path) -> None:
     sub = 0.0
     for name, hsn, qty, rate in ITEMS:
         y -= 18; amt = qty * rate; sub += amt
-        for t, x in zip([name, hsn, str(qty), f"{rate:.2f}", f"{amt:.2f}"], [50, 220, 290, 350, 440]):
+        for t, x in zip([name, hsn, str(qty), f"{rate:.2f}", f"{amt:.2f}"], [50, 220, 290, 350, 440], strict=True):
             c.drawString(x, y, t)
     y -= 40
     for label, val in [("Subtotal", sub), ("CGST 9%", sub * .09), ("SGST 9%", sub * .09), ("Total (Rs.)", sub * 1.18)]:

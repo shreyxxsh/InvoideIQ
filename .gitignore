@@ -1,45 +1,35 @@
+# --- Python ------------------------------------------------------------------
 __pycache__/
-*.pyc
-.venv/
-venv/
-.env
-.env.example
+*.py[cod]
 .pytest_cache/
-backend/output/
-backend/uploads/*
-!backend/uploads/.gitkeep
-node_modules/
-
-backend/invoiceiq.db*
-backend/.env
-real_invoices/
-output*/
-
-# Python
-__pycache__/
-*.pyc
+.ruff_cache/
 venv/
 .venv/
-env/
+*.egg-info/
 
-# Environment variables
+# --- Secrets and local settings (the template .env.example IS committed) ------------
 .env
 .env.*
+!.env.example
+backend/auth.json
 
-# IDE
-.vscode/
-.idea/
+# --- Runtime data: database, uploaded invoices, generated output --------------------------
+backend/invoiceiq.db*
+backend/uploads/*
+!backend/uploads/.gitkeep
+backend/output*/
+backend/ocr_cache/
+backend/test_res*/
+backend/sroie_keys*/
+real_invoices/
+*.zip
 
-# OS
+# --- Frontend ----------------------------------------------------------------------
+node_modules/
+frontend/dist/
+
+# --- OS / editors ------------------------------------------------------------------
 .DS_Store
 Thumbs.db
-
-# Generated files
-*.log
-
-backend/auth.json
-backend/.env
-backend/invoiceiq.db
-backend/uploads/
-backend/sroie_keys
-backend/test_res_new
+.vscode/
+.idea/

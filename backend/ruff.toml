@@ -1,0 +1,6 @@
+line-length = 140
+target-version = "py310"
+
+[lint]
+select = ["F", "E9", "B"]      # pyflakes (unused code, undefined names), syntax errors, likely bugs
+ignore = ["B008"]              # FastAPI's Depends()/File()/Query() defaults in signatures are intended

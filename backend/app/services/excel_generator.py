@@ -94,7 +94,7 @@ def write_workbook(invoices: list[ExtractedInvoice], path: Union[str, Path, Bina
     for i, h in enumerate(["Source File", "Invoice No", "Severity", "Field", "Message"], 1):
         c = flag_ws.cell(row=1, column=i, value=h)
         c.font, c.fill = Font(name=FONT, bold=True, color="FFFFFF", size=10), HEAD_FILL
-    for letter, w in zip("ABCDE", (28, 16, 11, 18, 110)):
+    for letter, w in zip("ABCDE", (28, 16, 11, 18, 110), strict=True):
         flag_ws.column_dimensions[letter].width = w
     flag_ws.freeze_panes = "A2"
 
@@ -106,7 +106,7 @@ def write_workbook(invoices: list[ExtractedInvoice], path: Union[str, Path, Bina
 
     ir, jr, fr = 2, 2, 2
     for inv, ref in zip(invoices, refs, strict=True):
-        for c, (h, _, fmt, key) in enumerate(INVOICE_COLS, 1):
+        for c, (_, _, fmt, key) in enumerate(INVOICE_COLS, 1):
             val = inv.source_file if key == "source_file" else inv.value(key)
             if key == "invoice_date" and val:
                 val = date.fromisoformat(val)
@@ -137,7 +137,7 @@ def write_workbook(invoices: list[ExtractedInvoice], path: Union[str, Path, Bina
         ir += 1
 
         for it in inv.items:
-            for c, (h, _, fmt, key) in enumerate(ITEM_COLS, 1):
+            for c, (_, _, fmt, key) in enumerate(ITEM_COLS, 1):
                 val = (inv.source_file if c == 1 else inv.value("invoice_number") if c == 2 else getattr(it, key))
                 cell = _literal(item_ws.cell(row=jr, column=c, value=val))
                 cell.font = Font(name=FONT, size=10)
@@ -183,7 +183,7 @@ def write_workbook(invoices: list[ExtractedInvoice], path: Union[str, Path, Bina
 
 
 def _simple_header(ws, headers, widths) -> None:
-    for i, (h, w) in enumerate(zip(headers, widths), 1):
+    for i, (h, w) in enumerate(zip(headers, widths, strict=True), 1):
         c = ws.cell(row=1, column=i, value=h)
         c.font, c.fill = Font(name=FONT, bold=True, color="FFFFFF", size=10), HEAD_FILL
         c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)

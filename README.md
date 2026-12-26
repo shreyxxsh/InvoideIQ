@@ -1,95 +1,115 @@
 # InvoiceIQ
 
-AI-powered invoice data extraction (PDF/JPG/PNG -> OCR -> structured data -> Excel).
+**Turn purchase invoices into clean Excel records — without typing them in.**
+Upload a PDF or a photo of a supplier bill; InvoiceIQ reads it, pulls out the supplier, invoice number, date,
+GST/tax, totals and line items, checks the arithmetic, and lets a person confirm or correct the result before
+anything is saved. Built for small shops (kirana, hardware, medical stores) that currently re-type bills into Excel.
 
-## Status
-- **Milestone 1 - Working OCR engine: done**
-- **Milestone 2 - Rule-based extraction + validation + Excel export: done** (see below)
-- **Milestone 3 - SQLite database + FastAPI backend: done** (see below)
-- Next: React review screen (side-by-side original + editable fields), then PostgreSQL migration
+> Status: working end to end and tested on synthetic invoices and public receipt datasets.
+> It has **not yet been measured on real Indian GST invoices** — see [Accuracy](#accuracy) for what is and isn't known.
 
-## Setup (Windows, PowerShell)
-```powershell
-cd InvoiceIQ\backend
-py -3.12 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install paddlepaddle        # CPU build; install BEFORE paddleocr
-pip install paddleocr
-pip install PyMuPDF opencv-python numpy pytest reportlab
-```
-(or `pip install -r requirements.txt`). The first OCR run downloads models (~tens of MB), so it needs internet once.
-
-## Try it
-```powershell
-python tools\make_sample_invoices.py        # optional: samples are already included; add --force to regenerate
-python ocr_cli.py ..\sample_invoices\digital_invoice.pdf     # instant: embedded text, no OCR
-python ocr_cli.py ..\sample_invoices\scanned_invoice.jpg --debug   # real OCR + boxes image
-python ocr_cli.py ..\sample_invoices -o output                # whole folder
-python -m pytest -q
-```
-Outputs go to `backend/output/<name>.json` (pages, lines, bounding boxes, confidence, sha256, warnings) and `<name>.txt`.
+## What it does
+- **Upload** many PDFs/JPGs/PNGs at once (a photo from a phone works). Digital PDFs are read directly; scans and photos go through OCR.
+- **Extract** invoice number, date, supplier/customer and GSTIN (with checksum validation), subtotal, CGST/SGST/IGST, discount,
+  round-off, total, and line items (description, HSN, qty, rate, tax, amount). Handles invoice tables *and* thermal receipts.
+- **Validate** automatically: line and total arithmetic, GSTIN checksum, missing fields, low OCR confidence, very low-resolution
+  images, and duplicates (same file, or same invoice number from the same supplier).
+- **Review** side by side: the original page with boxes drawn around where each value was read, next to editable fields. Low-confidence
+  values are highlighted. Every correction is stored.
+- **Report & export**: Excel workbook (invoices, line items, review flags, supplier / monthly / GST-by-rate summaries with live formulas),
+  a purchase-summary page, and an **accuracy report** that compares the machine's answers with what the user verified.
+- **Run it anywhere simple**: one-click start on a Windows PC (SQLite, no database server), optional PostgreSQL, optional shared
+  password so phones on the shop's Wi-Fi can use it.
 
 ## How it works
-Per PDF page: embedded text layer present -> extract directly (exact, fast); otherwise render at 200 DPI -> OpenCV preprocess (resize, deskew, denoise, CLAHE) -> PaddleOCR. Images always go through preprocess + OCR. Digital and OCR pages share one JSON schema; box coordinates are pixels at the page's recorded DPI.
-
-Useful flags: `--force-ocr` (OCR even digital PDFs, for comparison), `--no-preprocess` (measure the effect of preprocessing), `--debug` (boxes coloured green/orange/red by confidence), `--dpi`, `--lang`.
-
-## Notes
-- Rupee symbol: OCR may misread "₹" - Milestone 2 normalises it.
-- Bounding boxes from OCR are in the *preprocessed* image space (after deskew/resize).
-- The OCR engine sits behind `OCREngine` (`app/services/ocr_engine.py`), so other engines can be added for comparison.
-
-
-## Milestone 2: extraction, validation, Excel
-```powershell
-python -m pip install openpyxl                      # new dependency
-python invoice_cli.py ..\sample_invoices\greenmart_digital_invoice.pdf
-python invoice_cli.py ..\real_invoices -o output_real           # folder -> one invoices.xlsx
-python invoice_cli.py output\scanned_invoice.json               # re-extract from saved OCR, no OCR re-run
-python invoice_cli.py file.pdf --engine rapidocr                 # optional faster engine (see below)
 ```
-Per invoice it writes `<name>.json` (OCR), `<name>.txt`, `<name>.extracted.json` (fields + line items + confidence + issues) and one combined `invoices.xlsx` with three sheets: **Invoices**, **Line Items**, **Review Flags** (the 'Items Total' / 'diff' / 'Line Check' columns are live formulas).
-
-Extracted: invoice no, date (day-first, stored ISO), supplier/customer name, supplier/customer GSTIN (format + checksum), subtotal, discount, CGST/SGST/IGST, tax, grand total, round-off, final total, and per line: description, HSN/SAC, qty, UoM, MRP, rate, discount, taxable value, tax rate, CGST/SGST/IGST, total. Values that were calculated rather than read are marked `derived`.
-
-Validation flags: missing required fields, low OCR confidence, invalid GSTIN/checksum, line arithmetic (taxable + tax = total, qty x rate), line sums vs subtotal/total, subtotal + tax vs grand total, round-off, CGST vs SGST, and **very low-resolution source images** (under about 1000 px on the long side). Any error/warning sets `needs_review`.
-
-Notes
-- Sample/template invoices often use dummy GSTINs, so checksum warnings on them are expected.
-- Optional engine: `python -m pip install rapidocr-onnxruntime` then `--engine rapidocr`. Fast and light, but it drops spaces inside text (the extractor compensates for names/descriptions); PaddleOCR gives cleaner text.
-- Known limits: layouts with no table header row, line items split across two header-less pages, and customer/supplier detection on unusual layouts are the places to expect misses. Send me failing `.txt`/`.json` outputs and I'll extend the rules.
-
-
-## Milestone 3: API + database (SQLite for now)
-```powershell
-python -m pip install fastapi "uvicorn[standard]" sqlalchemy python-multipart httpx   # or: pip install -r requirements.txt
-python -m uvicorn app.main:app            # from backend/ ; no --reload (it reloads the OCR models)
+ PDF / photo ──► page rendering & light preprocessing (resize, deskew)
+                      │            digital PDFs skip OCR and use the embedded text
+                      ▼
+                OCR engine (PaddleOCR; RapidOCR optional) ── text + boxes + confidence
+                      ▼
+        rule-based extraction (labels, table columns, receipt-line patterns) ── no LLM, fully explainable
+                      ▼
+        validation (arithmetic, GSTIN checksum, confidence, duplicates) ──► SQLite / PostgreSQL
+                      ▼
+        FastAPI ◄──► React review screen (verify / correct) ──► Excel, reports, accuracy
 ```
-Open **http://127.0.0.1:8000/docs** - an interactive page where you can upload invoices and try every endpoint without any frontend. The database file `backend/invoiceiq.db` is created on first start; uploads are kept in `backend/uploads/`.
+Design choices worth knowing: rules before any LLM (predictable and testable); a human verifies every invoice (no silent guesses —
+values the system had to guess, such as a lost decimal point, are flagged); every correction is kept as labelled data for measuring and improving accuracy.
 
-Typical flow: **upload** (many files at once; OCR runs in the background) -> poll **GET /api/invoices/{id}** until `processing_status` leaves `processing` -> **PATCH** corrections -> **POST .../verify** -> **GET /api/export/excel**.
+## Project layout
+```
+backend/                FastAPI app (Python)
+  app/api/              HTTP routes: invoices, reports/export, login
+  app/core/             settings, shared-password auth
+  app/database/         engine, sessions, migration runner      app/models/   tables
+  app/services/         OCR engines, PDF/image handling, extraction, validation, reports, Excel
+  alembic/              database migrations                     docs/         PostgreSQL guide
+  tests/  tools/        automated tests; scorers, sample generators, data-copy and password tools
+frontend/               React + Vite + Tailwind review screen
+sample_invoices/        small sample set used by tests and demos
+start_invoiceiq.bat     one-click start (this PC only)          start_invoiceiq_wifi.bat   same, for phones on the Wi-Fi
+```
 
-| Endpoint | Purpose |
-|---|---|
-| `POST /api/invoices/upload` | one or many files; exact duplicate files are detected by SHA-256 and not re-processed |
-| `GET /api/invoices` | history; filters `status`, `q` (search), `supplier`, `date_from/date_to`, `needs_review`, paging |
-| `GET /api/invoices/{id}` | full record: fields, line items, issues, per-field confidence/method/bbox |
-| `PATCH /api/invoices/{id}` | human corrections (send only changed fields; `items` replaces the line items); re-validates; every change is logged in `field_corrections` |
-| `POST /api/invoices/{id}/verify` | human sign-off (blocked while required fields are missing, unless `force=true`) |
-| `POST /api/invoices/{id}/reprocess` | re-run OCR/extraction (discards corrections; verified invoices need `force=true`) |
-| `DELETE /api/invoices/{id}` | remove record + stored file |
-| `GET /api/invoices/{id}/file`, `/pages/{n}/image` | original file / PNG of a page for the review screen |
-| `GET /api/reports/summary` | purchases by supplier, by month, GST by rate (verified invoices only unless `include_unverified=true`) |
-| `GET /api/export/excel` | workbook: Invoices, Line Items, Review Flags + Supplier / Monthly / GST-by-Rate summary sheets (live formulas) |
+## Getting started (Windows)
+Needs Python 3.10–3.12 and Node 18+. Details and troubleshooting: **[QUICKSTART.md](QUICKSTART.md)**.
+```powershell
+cd backend
+python -m venv venv
+venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-ocr.txt
+cd ..\frontend
+npm.cmd install            # use npm.cmd if PowerShell blocks npm
+npm.cmd run build
+cd ..
+start_invoiceiq.bat        # opens http://127.0.0.1:8000
+```
+Then drop `sample_invoices\greenmart_digital_invoice.pdf` onto the page. Demo data: `python tools\seed_demo.py --verify` (server running).
+The first scan takes about a minute while PaddleOCR loads its models. API docs: `http://127.0.0.1:8000/docs`.
 
-Statuses: `processing` -> `needs_review` (issues found) or `ready` (clean) -> `verified` (human signed off) ; `failed` (message in `error_message`). Editing a verified invoice sends it back for re-verification.
+For development run the API (`python -m uvicorn app.main:app`) and the UI (`npm.cmd run dev`, http://localhost:5173) in two terminals.
 
-Possible duplicates (same invoice number + same supplier, different file) are flagged on the later upload and listed in its issues.
+## Configuration
+Optional `backend/.env` (copy [`backend/.env.example`](backend/.env.example)):
 
-Accuracy measurement: `invoices.original_extraction` keeps the untouched machine output and `field_corrections` records every human change, so field-level accuracy = fields never corrected / fields extracted.
+| Setting | Default | Meaning |
+|---|---|---|
+| `DATABASE_URL` | SQLite file `backend/invoiceiq.db` | PostgreSQL: see [docs/POSTGRESQL.md](backend/docs/POSTGRESQL.md) |
+| `OCR_ENGINE` | `paddleocr` | or `rapidocr` (faster, lighter, drops spaces inside words) |
+| `OCR_DPI`, `OCR_ENHANCE` | `200`, `0` | scan render resolution; denoise/contrast boost (off: it erased decimal points on receipts) |
+| `MAX_UPLOAD_MB`, `SESSION_HOURS` | `20`, `168` | upload limit; login lifetime |
 
-### Moving to PostgreSQL later
-Only `DATABASE_URL` changes (`postgresql+psycopg://user:pass@host/db`, plus `pip install "psycopg[binary]"`). The models use portable types only (UUID, Numeric, JSON), and reports are computed in Python, so no SQL needs rewriting. When we move: add Alembic migrations. Until then `create_all` only creates missing tables - if the schema changes during development, delete `invoiceiq.db`. SQLite stores money as floating point; PostgreSQL will store exact decimals.
+**Security.** With no password set, the app only listens on this PC. To let phones on the shop's Wi-Fi in, run
+`python tools\set_password.py`, then `start_invoiceiq_wifi.bat` (it refuses to start without a password). It is one shared password,
+not per-user accounts, over plain http — fine on your own Wi-Fi, **not** for the internet.
 
-Notes: no login yet (fine for a one-shop pilot on one machine; add auth before exposing it to a network). OCR processes one document at a time.
+## Testing
+```powershell
+cd backend
+venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+python -m pytest -q          # 100+ tests; also runs on PostgreSQL via TEST_DATABASE_URL
+ruff check .
+```
+Continuous integration (GitHub Actions) runs lint and tests for the backend and a production build of the frontend on every push.
+
+## Accuracy
+Measured so far, honestly:
+
+| Field | Original extractor | Current |
+|---|---|---|
+| Shop/supplier name — exact (close match) | 23% (28%) | 58% (71%) |
+| Date | 68% | 88% |
+| Total | 23% | 75% |
+
+*65 retail receipts from the public [SROIE](https://rrc.cvc.uab.es/?ch=13) dataset that were not used while developing the rules; OCR by RapidOCR.*
+These are **Malaysian thermal receipts, not Indian GST invoices**, and name errors are partly ambiguous labels (a shop's trading name vs. its
+legal "Sdn Bhd" name). Line items were only checked on six receipts. PaddleOCR (the default engine) has not been scored on that sample.
+Reproduce with `tools/evaluate_sroie.py` (needs the dataset) and `tools/evaluate_receipts.py`.
+The in-app **Reports → Extraction accuracy** page computes the same kind of numbers from invoices you verify.
+
+## Known limits / roadmap
+- Needs a pilot on real supplier invoices (Indian GST layouts, phone photos) — the next step; a synthetic GST test set is planned.
+- Very low-resolution photos (under about 1000 px wide) cannot be read reliably; the app says so instead of guessing.
+- One shared password, no per-shop accounts or hosting yet (an `owner_id` column is reserved for it).
+- Extra fields for medical stores (batch number, expiry) are not extracted yet.
+
+Test fixtures contain the OCR text of six public SROIE receipts; the sample invoices are synthetic.

@@ -17,7 +17,7 @@ This uploads the three sample invoices and marks them verified, so the **Reports
 ## First-time setup (once per PC)
 1. Python 3.10-3.12 and Node 18+ (LTS) installed.
 2. In `backend`: create the venv and install packages (`python -m venv venv`, activate it,
-   `python -m pip install -r requirements.txt`, plus PaddleOCR - see README.md).
+   `python -m pip install -r requirements.txt -r requirements-ocr.txt`).
 3. In `frontend`: `npm.cmd install`. The provided `package.json` uses WebAssembly builds of Rollup and esbuild
    (`overrides`), because this PC's Application Control blocks their compiled files.
 
@@ -56,4 +56,4 @@ passwords the sign-in is locked for a growing time. Add `backend/auth.json` to `
 ## "No module named uvicorn" / the start script cannot find the packages
 The start scripts run `backend\venv\Scripts\python.exe` directly (they do not activate the venv). That message means the
 venv has no packages, or the project folder was moved/copied after the venv was created. In `backend`:
-`venv\Scripts\python.exe -m pip install -r requirements.txt` - or delete `venv`, run `python -m venv venv`, and install again.
+`venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-ocr.txt` - or delete `venv`, run `python -m venv venv`, and install again.

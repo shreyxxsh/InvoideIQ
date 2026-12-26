@@ -155,7 +155,8 @@ def extract_receipt_items(pages: list[PageResult]) -> list[LineItem]:
                     elif items[-1].description and last_bottom is not None and len(t) <= 60 and (
                             min(c.bbox[1] for c in rows[i]) - last_bottom < 1.6 * max(c.bbox[3] - c.bbox[1] for c in rows[i])):
                         # a second line directly under an item = wrapped description ('(50PCS)', '75g- White (new)')
-                        items[-1].description = _norm(f"{items[-1].description} {re.sub(r'\s+\d+\.\d{3,}$', '', t)}")
+                        wrapped = re.sub(r"\s+\d+\.\d{3,}$", "", t)          # drop a trailing unit-price token
+                        items[-1].description = _norm(f"{items[-1].description} {wrapped}")
                         last_bottom = max(c.bbox[3] for c in rows[i])
                     else:
                         pending.append(t)
